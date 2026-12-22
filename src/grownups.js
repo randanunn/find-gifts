@@ -135,8 +135,11 @@ function agentLetter() {
       to help you find them.</p>
       <p>Some clues are written in secret <b>Elf Alphabet</b>. Keep the alphabet page with you at all times!</p>
       <p>Each of you has a special challenge in the maze. Work together, take turns, and help each other.</p>
-      <p class="sig">Good luck, agents!<br><b>Jingle</b> ${emo('elf')}</p>
-      <div class="letter-emo">${emo('tree')}${emo('star')}${emo('gift')}${emo('snowman')}${emo('deer')}</div>
+      <p class="sig">Good luck, agents!<br><b>Jingle</b> ${emo('sparkles')}</p>
+      <div class="practice">
+        <p><b>WARM-UP!</b> Practice with your Elf Alphabet page. Can you decode my name?</p>
+        ${cipherRow(PRACTICE_WORD)}
+      </div>
     </div>`,
     'card-letter'
   );
@@ -148,6 +151,15 @@ function alphabetCard() {
     .join('');
   return card('0b', 'THE ELF ALPHABET', `<p class="card-sub">Every picture is one letter. Keep this page safe!</p><div class="alphabet">${cells}</div>`, 'card-alpha');
 }
+
+// Practice word on the welcome letter (not an answer to anything).
+const PRACTICE_WORD = 'JINGLE';
+
+const cipherRow = (text) =>
+  `<div class="cipher-row">${text
+    .split(' ')
+    .map((word) => `<div class="cipher-word">${[...word].map((ch) => `<div class="cipher-ch">${emo(ALPHABET[ch])}<span class="blank"></span></div>`).join('')}</div>`)
+    .join('')}</div>`;
 
 function fridgeCard() {
   const row = (text) =>
@@ -171,7 +183,7 @@ function treeCard() {
   const item = (x) => (['+', '×', '−'].includes(x) ? `<span class="op">${x}</span>` : emo(x));
   return card(
     '2',
-    `${emo('santa')} SANTA'S SACK MATH`,
+    `${emo('package')} SANTA'S SACK MATH`,
     `<p class="card-sub">Each picture stands for a number. Figure out what each one is worth!</p>
      <div class="math">${TREE_MATH.lines.map((l) => `<div class="math-line">${l.items.map(item).join('')}<span class="op">=</span><b>${l.result}</b></div>`).join('')}</div>
      <div class="math-code"><p>The code for <b>GATE 2</b> is:</p>
