@@ -1,0 +1,677 @@
+import './style.css';
+import { CONFIG } from './config.js';
+import { state, save, resetState, addJournal, startStage, replaceState } from './state.js';
+import { buildMap, CELL, T } from './world/map.js';
+import { World, cellCenter } from './world/scene.js';
+import { Player } from './world/player.js';
+import { Minimap } from './ui/minimap.js';
+import { openPanel, closePanel, panelOpen, toast, shake, confetti, $, h } from './ui/ui.js';
+import { sfx, unlockAudio, startMusic, toggleMute, isMuted } from './audio.js';
+import { emo } from './emoji.js';
+import { ANSWERS, STAR_KEYS, normalize, kidName } from './puzzles.js';
+import { currentStage, objective, hintStatus, revealHint, applyStage } from './progress.js';
+import * as paintGame from './games/paint.js';
+import * as soccerGame from './games/soccer.js';
+import * as chessGame from './games/chess.js';
+import * as workshopGame from './games/workshop.js';
+import { renderGrownups } from './grownups.js';
+
+if (location.hash === '#grownups') {
+  renderGrownups();
+} else {
+  boot();
+}
+window.addEventListener('hashchange', () => location.reload());
+
+function boot() {
+  const map = buildMap();
+  const app = document.getElementById('app');
+  const world = new World(map, app);
+  const gateAt = new Map(map.gates.map((g) => [`${g.x},${g.y}`, g]));
+  const isSolid = (x, y) => {
+    const t = map.get(x, y);
+    if (t === T.WALL) return true;
+    const k = `${x},${y}`;
+    if (map.blocked.has(k)) return true;
+    const g = gateAt.get(k);
+    return !!(g && !state.gates[g.id]);
+  };
+  const player = new Player(map, isSolid);
+  player.attachMouseLook(world.renderer.domElement);
+  player.onStep = () => sfx.step();
+
+  // ── HUD ──────────────────────────────────────────────────────────────────
+  const hud = $('#hud');
+  hud.innerHTML = `
+    <div class="hud-keys"></div>
+    <div class="hud-obj"></div>
+    <div class="hud-map"><canvas></canvas></div>
+    <div class="hud-prompt hidden"></div>
+    <div class="hud-btns">
+      <button data-act="journal" title="Journal (J)">${emo('scroll')}<span>Journal</span></button>
+      <button data-act="hint" title="Hints">${emo('bulb')}<span>Hint</span></button>
+      <button data-act="help" title="Help (H)">${emo('map')}<span>Controls</span></button>
+      <button data-act="mute" title="Sound (M)">${emo(isMuted() ? 'mute' : 'speaker')}<span>Sound</span></button>
+    </div>
+    <div class="touchpad hidden">
+      <button data-t="up">▲</button><button data-t="left">◀</button><button data-t="right">▶</button><button data-t="down">▼</button>
+      <button data-t="act" class="tact">GO</button>
+    </div>`;
+  const minimap = new Minimap($('.hud-map canvas', hud), map);
+  minimap.load(state.explored);
+
+  hud.querySelector('.hud-btns').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    sfx.click();
+    ({ journal: showJournal, hint: showHintsForStage, help: showHelp, mute: doMute })[b.dataset.act]();
+  });
+
+  function doMute() {
+    const m = toggleMute();
+    hud.querySelector('[data-act=mute]').innerHTML = `${emo(m ? 'mute' : 'speaker')}<span>Sound</span>`;
+  }
+
+  function updateHud() {
+    const keys = ['paint', 'soccer', 'chess', 'workshop'];
+    hud.querySelector('.hud-keys').innerHTML =
+      `<div class="hk-title">${emo('key')} Star Keys</div>` +
+      keys
+        .map((g) => {
+          const sk = STAR_KEYS[g];
+          const has = state.games[g];
+          return `<div class="hk ${has ? 'has' : ''}"><span class="hk-star">${has ? sk.letter : '?'}</span>${kidName(sk.kid)}</div>`;
+        })
+        .join('') +
+      `<div class="hk-orn">${emo('sparkles')} Ornaments: ${state.ornaments.length}/${map.ornaments.length}</div>`;
+    hud.querySelector('.hud-obj').innerHTML = `${emo('scroll')} <b>Goal:</b> ${objective()}`;
+  }
+
+  // Touch controls for tablets
+  if (matchMedia('(pointer: coarse)').matches) {
+    const tp = hud.querySelector('.touchpad');
+    tp.classList.remove('hidden');
+    const set = (t, on) => {
+      if (t === 'up') player.touch.fwd = on ? 1 : 0;
+      if (t === 'down') player.touch.fwd = on ? -1 : 0;
+      if (t === 'left') player.touch.turn = on ? 1 : 0;
+      if (t === 'right') player.touch.turn = on ? -1 : 0;
+      if (t === 'act' && on) interact();
+    };
+    tp.querySelectorAll('button').forEach((b) => {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        set(b.dataset.t, true);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => set(b.dataset.t, false)));
+    });
+  }
+
+  // ── Restore world state ──────────────────────────────────────────────────
+  for (const [id, open] of Object.entries(state.gates)) if (open) world.openGate(id, true);
+  for (const [id, done] of Object.entries(state.games)) if (done) markStationDone(id);
+  for (const id of state.ornaments) world.collectOrnament(id);
+  if (state.finishedAt) world.vault.lid.visible = false;
+
+  function placeFromState() {
+    const p = state.player;
+    if (p?.grid) player.place(p.x, p.y, p.yaw);
+    else if (p) {
+      player.x = p.x;
+      player.z = p.z;
+      player.yaw = p.yaw;
+    } else player.place(map.start.x, map.start.y, map.start.yaw);
+  }
+  placeFromState();
+
+  // ── Interactables ────────────────────────────────────────────────────────
+  const interactables = [
+    { kind: 'elf', ...map.elf, label: () => 'Talk to Jingle the Elf', act: talkToElf },
+    ...map.gates.map((g) => ({
+      kind: 'gate',
+      ...g,
+      label: () => (g.id === 'vault' ? 'Open THE VAULT' : `Unlock ${g.label}`),
+      active: () => !state.gates[g.id],
+      act: () => openGate(g),
+    })),
+    ...map.stations.map((s) => ({
+      kind: 'station',
+      ...s,
+      label: () => (state.games[s.id] ? `Read ${stationTitle(s.id)} clue again` : `Play ${stationTitle(s.id)}`),
+      act: () => (state.games[s.id] ? showStationClue(s.id) : startMinigame(s.id)),
+    })),
+    {
+      kind: 'present',
+      ...map.vaultPresent,
+      label: () => (state.finishedAt ? 'See your victory message' : 'Open the Great Gift!'),
+      active: () => state.gates.vault,
+      act: finale,
+    },
+  ];
+  let nearby = null;
+
+  function findNearby() {
+    let best = null,
+      bestD = 3.1;
+    const fx = -Math.sin(player.yaw),
+      fz = -Math.cos(player.yaw);
+    for (const it of interactables) {
+      if (it.active && !it.active()) continue;
+      const c = cellCenter(it.x, it.y);
+      const dx = c.x - player.x,
+        dz = c.z - player.z;
+      const d = Math.hypot(dx, dz);
+      if (d > bestD) continue;
+      const facing = (dx * fx + dz * fz) / (d || 1);
+      if (d > 1.2 && facing < 0.35) continue;
+      best = it;
+      bestD = d;
+    }
+    return best;
+  }
+
+  function interact() {
+    if (mode !== 'play' || panelOpen()) return;
+    if (nearby) {
+      sfx.click();
+      nearby.act();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return;
+    if (mode !== 'play') return;
+    const k = e.key.toLowerCase();
+    if ((k === 'enter' || k === ' ') && !panelOpen()) {
+      e.preventDefault();
+      interact();
+    } else if (k === 'j' && !panelOpen()) showJournal();
+    else if (k === 'h' && !panelOpen()) showHelp();
+    else if (k === 'm') doMute();
+  });
+
+  // ── Elf ──────────────────────────────────────────────────────────────────
+  function talkToElf() {
+    const names = Object.values(CONFIG.kids).map((k) => k.name);
+    const list = names.slice(0, -1).join(', ') + ' & ' + names.at(-1);
+    const intro = `
+      <p>Hi-ho, <b>${list}</b>! I'm <b>Jingle</b>, Santa's helper elf.</p>
+      <p>Some silly elves played a prank: they locked up the <b>North Pole Ice Maze</b>, and the <b>Great Gift</b> is stuck in the Vault at the very end! Can you help me get it back?</p>
+      <ul class="rules">
+        <li>${emo('lock')} Some gates need secret codes that are hidden in your <b>REAL house</b>. Read the gate's riddle, then go hunting!</li>
+        <li>${emo('key')} Each of you has a special challenge: <b>${kidName('coco')}'s Art Studio</b>, <b>${kidName('prescott')}'s Snow Soccer</b>, <b>${kidName('beck')}'s Chess Lodge</b> and <b>${kidName('gwen')}'s Elf Workshop</b>. Win one to earn a <b>Star Key</b>.</li>
+        <li>${emo('envelope')} Keep your <b>Elf Alphabet</b> paper safe. You'll need it to read secret elf messages!</li>
+        <li>${emo('scroll')} Everything you learn goes in your <b>Journal</b> (press <kbd>J</kbd>). Stuck? Press <b>Hint</b>.</li>
+        <li>${emo('sparkles')} Grab any glowing <b>ornaments</b> you find. Can you find them all?</li>
+      </ul>
+      <p><b>Take turns driving!</b> Swap who's on the keyboard at every gate.</p>
+      <p class="center"><b>Your first stop: GATE 1</b>, through the courtyard to the east! ${emo('elf')}</p>`;
+    openPanel(`<h2>${emo('elf')} Jingle the Elf</h2>${intro}<p class="center"><button class="btn big ok">Let's go!</button></p>`, {
+      cls: 'story',
+      onClose: () => {
+        if (!state.talkedToElf) {
+          state.talkedToElf = true;
+          startStage('g1');
+          save();
+          updateHud();
+          toast(`${emo('scroll')} Jingle's instructions were added to your Journal`);
+        }
+      },
+    }).querySelector('.ok').onclick = closePanel;
+    addJournal('intro', "Jingle's Instructions", intro);
+    sfx.jingle();
+  }
+
+  // ── Gates ────────────────────────────────────────────────────────────────
+  const C = CONFIG.clues;
+  const riddleHTML = (txt) => `<blockquote class="riddle">${txt.replace(/\n/g, '<br>')}</blockquote>`;
+
+  function gateBody(g) {
+    if (g.id === 'g1')
+      return `<p>The password for Gate 1 is hidden in your <b>REAL house</b>! Solve this riddle to find it:</p>
+        ${riddleHTML(C.fridge.riddle)}
+        <p>The message is written in <b>Elf Alphabet</b> pictures. Use your Elf Alphabet paper to decode it!</p>`;
+    if (g.id === 'g2')
+      return state.games.paint
+        ? `<p>Gate 2 needs a <b>4-number code</b>.</p>
+           <blockquote class="riddle">${kidName('coco')}'s painting showed a <b>Christmas tree with presents underneath</b>. The code is hiding in the same place in your real house!</blockquote>`
+        : `<p>Gate 2 needs a <b>4-number code</b>... but where is it?</p>
+           <blockquote class="riddle">Every masterpiece holds a clue! Find <b>${kidName('coco')}'s Art Studio</b> somewhere in this maze.</blockquote>`;
+    if (g.id === 'g3')
+      return state.games.chess
+        ? `<p>Gate 3 needs a <b>secret word</b>. The Snow King's scroll said:</p>${riddleHTML(C.shoe.riddle)}`
+        : `<p>Gate 3 needs a <b>secret word</b>.</p><blockquote class="riddle">Only a chess champion can learn where it's hidden. Win at <b>${kidName('beck')}'s Chess Lodge</b> first!</blockquote>`;
+    if (g.id === 'vault') {
+      const keys = ['workshop', 'chess', 'paint', 'soccer']; // shuffled order on purpose
+      const chips = keys
+        .map((k) => `<div class="keychip ${state.games[k] ? '' : 'missing'}"><b>${state.games[k] ? STAR_KEYS[k].letter : '?'}</b><span>${kidName(STAR_KEYS[k].kid)}</span></div>`)
+        .join('');
+      return `<p>The Vault needs a <b>4-letter password</b> made from your Star Keys:</p>
+        <div class="keychips">${chips}</div>
+        ${
+          state.games.workshop
+            ? `<p>But in what order? Twinkle's blanket note said:</p>${riddleHTML(C.mirror.riddle)}`
+            : `<blockquote class="riddle">You need all four Star Keys first!</blockquote>`
+        }`;
+    }
+  }
+
+  function openGate(g) {
+    const stage = g.id;
+    if (g.id === 'g1') addJournal('g1', 'Gate 1 Riddle', riddleHTML(C.fridge.riddle) + '<p>Decode the message with the Elf Alphabet.</p>');
+    const body = openPanel(
+      `<h2>${emo(g.id === 'vault' ? 'key' : 'lock')} ${g.label}</h2>
+      ${gateBody(g)}
+      <form class="codeform" autocomplete="off">
+        <input class="code" placeholder="${g.id === 'g2' ? 'Type the 4 numbers' : 'Type the password'}" spellcheck="false" autocapitalize="characters">
+        <button class="btn">Unlock ${emo('unlock')}</button>
+      </form>
+      <div class="gate-msg"></div>
+      <div class="hints"></div>`,
+      { cls: 'gate' }
+    );
+    const input = body.querySelector('.code');
+    setTimeout(() => input.focus(), 50);
+    renderHints(body.querySelector('.hints'), stage);
+    body.querySelector('.codeform').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = normalize(input.value);
+      if (!v) return;
+      if (v === ANSWERS[g.id] || v === normalize(CONFIG.masterCode)) {
+        closePanel();
+        unlockGate(g);
+      } else {
+        const msgs = ['Not quite! The elves giggle.', 'Nope! Try again.', 'Hmm, that\'s not it. Double-check your clue!', 'So close... or maybe not! Try again.'];
+        body.querySelector('.gate-msg').textContent = msgs[Math.floor(Math.random() * msgs.length)];
+        shake(input);
+        input.select();
+      }
+    });
+  }
+
+  function unlockGate(g) {
+    state.gates[g.id] = true;
+    save();
+    world.openGate(g.id);
+    sfx.door();
+    sfx.success();
+    toast(`${emo('unlock')} <b>${g.label}</b> is open!`);
+    if (g.id === 'g1') startStage('paint');
+    if (g.id === 'g2') startStage('soccer');
+    if (g.id === 'vault') {
+      confetti(2500);
+      toast(`${emo('gift')} Walk inside and open the Great Gift!`, 5000);
+    }
+    updateHud();
+  }
+
+  function renderHints(el, stage) {
+    const draw = () => {
+      if (!el.isConnected) return clearInterval(timer);
+      const st = hintStatus(stage);
+      const shown = st.list.slice(0, st.shown);
+      el.innerHTML =
+        (shown.length ? `<ol class="hintlist">${shown.map((x) => `<li>${x}</li>`).join('')}</ol>` : '') +
+        (st.shown < st.available
+          ? `<button class="btn small ghost gethint">${emo('bulb')} Show a hint (${st.shown + 1} of ${st.list.length})</button>`
+          : st.next !== null
+            ? `<div class="hintwait">${emo('clock')} Next hint unlocks in ${fmt(st.next)}</div>`
+            : '');
+      el.querySelector('.gethint')?.addEventListener('click', () => {
+        revealHint(stage);
+        sfx.click();
+        draw();
+      });
+    };
+    const timer = setInterval(draw, 1000);
+    draw();
+  }
+
+  function showHintsForStage() {
+    const stage = currentStage();
+    const named = { g1: 'Gate 1', g2: 'Gate 2', lake: 'The Frozen Lake', g3: 'Gate 3', vault: 'The Vault' };
+    if (!named[stage]) {
+      openPanel(
+        `<h2>${emo('bulb')} Hints</h2><p><b>Goal:</b> ${objective()}</p>
+         <p>Use the <b>map</b> in the top corner: yellow dots are challenges and red dots are locked gates. Glowing gold stars float above every challenge!</p>`,
+        { cls: 'small' }
+      );
+      return;
+    }
+    const body = openPanel(`<h2>${emo('bulb')} Hints: ${named[stage]}</h2><p><b>Goal:</b> ${objective()}</p><div class="hints"></div>`, {
+      cls: 'small',
+    });
+    renderHints(body.querySelector('.hints'), stage);
+  }
+
+  // ── Stations / mini-games ────────────────────────────────────────────────
+  function stationTitle(id) {
+    return { paint: `${kidName('coco')}'s Art Studio`, soccer: `${kidName('prescott')}'s Snow Soccer`, chess: `${kidName('beck')}'s Chess Lodge`, workshop: `${kidName('gwen')}'s Elf Workshop` }[id];
+  }
+
+  const GAMES = { paint: paintGame, soccer: soccerGame, chess: chessGame, workshop: workshopGame };
+  let destroyGame = null;
+
+  function startMinigame(id) {
+    const sk = STAR_KEYS[id];
+    const name = kidName(sk.kid);
+    mode = 'minigame';
+    player.enabled = false;
+    const wrap = h(`<div class="mg-wrap"><div class="mg-card">
+      <div class="mg-bar"><span class="mg-who">${emo('star')} ${name}'s challenge! ${name} takes the controls. Everyone else can cheer!</span>
+      <span><button class="btn small ghost mg-skip">Grown-up skip</button> <button class="btn small mg-close">✕ Leave</button></span></div>
+      <div class="mg"></div></div></div>`);
+    $('#overlay').appendChild(wrap);
+    const root = wrap.querySelector('.mg');
+    const close = () => {
+      destroyGame?.();
+      destroyGame = null;
+      wrap.remove();
+      mode = 'play';
+      player.enabled = true;
+    };
+    const win = () => {
+      close();
+      completeStation(id);
+    };
+    destroyGame = GAMES[id].mount(root, {
+      kidName: name,
+      fails: state.gameFails[id] || 0,
+      onWin: win,
+      onFail: () => {
+        state.gameFails[id] = (state.gameFails[id] || 0) + 1;
+        save();
+      },
+    });
+    wrap.querySelector('.mg-close').onclick = close;
+    wrap.querySelector('.mg-skip').onclick = () => {
+      const v = prompt('Grown-ups: type the master code to skip this challenge');
+      if (v && normalize(v) === normalize(CONFIG.masterCode)) win();
+    };
+    const esc = (e) => {
+      if (e.key === 'Escape' && wrap.isConnected) {
+        close();
+        window.removeEventListener('keydown', esc);
+      }
+    };
+    window.addEventListener('keydown', esc);
+  }
+
+  const STATION_CLUES = {
+    paint: () => ({
+      title: `${kidName('coco')}'s Magic Painting`,
+      html: `<p>The magic painting is finished... it's a <b>Christmas tree with presents underneath!</b></p>
+        <p>That's a clue! Look <b>under your REAL Christmas tree</b> for the code to <b>Gate 2</b>.</p>`,
+    }),
+    soccer: () => ({
+      title: "Frosty's Soggy Note",
+      html: `<p>Frosty the goalie was so surprised that a soggy note fell out of his hat:</p>${riddleHTML(C.bathtub.riddle)}
+        <p>You'll need that map to cross the <b>Frozen Lake</b> (it's past this maze, through the opening at the top).</p>`,
+    }),
+    chess: () => ({
+      title: "The Snow King's Scroll",
+      html: `<p>The Snow King tipped over, and a tiny scroll rolled out:</p>${riddleHTML(C.shoe.riddle)}
+        <p>It holds the secret word for <b>Gate 3</b>.</p>`,
+    }),
+    workshop: () => ({
+      title: "Twinkle's Blanket Note",
+      html: `<p>Baby Twinkle is fast asleep, and tucked in her blanket is a note:</p>${riddleHTML(C.mirror.riddle)}
+        <p>It tells you how to open <b>THE VAULT</b> (west of the workshop).</p>`,
+    }),
+  };
+
+  function markStationDone(id) {
+    world.completeStation(id);
+    if (id === 'paint') world.stationObjs.paint.group.userData.reveal?.();
+  }
+
+  function completeStation(id) {
+    state.games[id] = true;
+    const next = { paint: 'g2', soccer: 'lake', chess: 'g3', workshop: 'vault' }[id];
+    startStage(next);
+    save();
+    markStationDone(id);
+    const sk = STAR_KEYS[id];
+    const clue = STATION_CLUES[id]();
+    addJournal(id, clue.title, clue.html);
+    confetti();
+    sfx.bigWin();
+    const body = openPanel(
+      `<div class="starkey-reveal">
+        <div class="big-star">${sk.letter}</div>
+        <h2>${kidName(sk.kid)} earned a Star Key!</h2>
+        <p class="muted">Star Key letter: <b>${sk.letter}</b>. Remember it!</p>
+      </div>
+      <h3>${emo('scroll')} ${clue.title}</h3>${clue.html}
+      <p class="center"><button class="btn big ok">Got it!</button></p>`,
+      { cls: 'win' }
+    );
+    body.querySelector('.ok').onclick = closePanel;
+    updateHud();
+  }
+
+  function showStationClue(id) {
+    const clue = STATION_CLUES[id]();
+    openPanel(`<h2>${emo('scroll')} ${clue.title}</h2>${clue.html}`, { cls: 'small' });
+  }
+
+  // ── Journal / help ───────────────────────────────────────────────────────
+  function showJournal() {
+    const entries = state.journal.length
+      ? state.journal
+          .slice()
+          .reverse()
+          .map((j) => `<details ${j === state.journal.at(-1) ? 'open' : ''}><summary>${j.title}</summary><div>${j.html}</div></details>`)
+          .join('')
+      : '<p>Nothing yet. Go talk to Jingle!</p>';
+    openPanel(`<h2>${emo('scroll')} Elf Agent Journal</h2><p class="muted">Newest first. Click a title to open it.</p><div class="journal">${entries}</div>`, {
+      cls: 'journal-panel',
+    });
+  }
+
+  function showHelp() {
+    openPanel(
+      `<h2>${emo('map')} How to Play</h2>
+      <table class="controls">
+        <tr><td><kbd>↑</kbd> <kbd>W</kbd></td><td>Walk forward</td></tr>
+        <tr><td><kbd>↓</kbd> <kbd>S</kbd></td><td>Walk backward</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>A</kbd> <kbd>D</kbd></td><td>Turn left / right</td></tr>
+        <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Step sideways</td></tr>
+        <tr><td><kbd>Shift</kbd></td><td>Run</td></tr>
+        <tr><td><kbd>Space</kbd> / <kbd>Enter</kbd></td><td>Talk, unlock, play</td></tr>
+        <tr><td><kbd>J</kbd></td><td>Journal (all your clues)</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Sound on/off</td></tr>
+        <tr><td>Click &amp; drag</td><td>Look around</td></tr>
+      </table>
+      <p>The <b>map</b> (top right) fills in as you explore. <span class="legend y"></span> challenge &nbsp; <span class="legend r"></span> locked gate &nbsp; <span class="legend g"></span> done &nbsp; <span class="legend p"></span> ornament</p>
+      <p class="muted">Your progress saves automatically. You can close the browser and come back.</p>`,
+      { cls: 'small' }
+    );
+  }
+
+  // ── Lake ─────────────────────────────────────────────────────────────────
+  function fallThroughIce(tile) {
+    player.fallT = 0.0001;
+    state.falls++;
+    save();
+    world.setTileHidden(tile.x, tile.y, true);
+    sfx.splash();
+    const ov = $('#splash');
+    ov.innerHTML = `<div>${emo('splash')}<h2>SPLASH!</h2><p>${
+      state.falls >= 3 && !state.games.soccer
+        ? `Brrr! You need the map! ${kidName('prescott')}'s soccer game knows where it is...`
+        : state.falls >= 3
+          ? 'Brrr! Use the map from your real house. Count the squares carefully!'
+          : 'The ice cracked! Brrr... back to the shore!'
+    }</p></div>`;
+    ov.classList.add('show');
+    setTimeout(() => {
+      world.setTileHidden(tile.x, tile.y, false);
+      player.fallT = 0;
+      player.place(map.lake.entrance.x, map.lake.entrance.y, 0);
+      ov.classList.remove('show');
+    }, 2200);
+  }
+
+  function lakeEntered() {
+    if (state.seen.lake) return;
+    state.seen.lake = true;
+    startStage('lake');
+    save();
+    const html = `<p>A blizzard is blowing across the <b>Frozen Lake</b>. Most of the ice is <b>too thin</b>! There's only <b>ONE safe path</b> across, and every square looks the same.</p>
+      <p>${state.games.soccer ? 'Frosty\'s note told you where to find the map. Go get it!' : `Maybe someone knows where a map is... Have you played <b>${kidName('prescott')}'s Snow Soccer</b> yet?`}</p>
+      <p class="muted">If you fall in, you'll pop back to the shore. No harm done (just cold toes!).</p>`;
+    addJournal('lake', 'The Frozen Lake', html);
+    openPanel(`<h2>${emo('ice')} THIN ICE!</h2>${html}`, { cls: 'small' });
+  }
+
+  // ── Finale ───────────────────────────────────────────────────────────────
+  function finale() {
+    if (!state.finishedAt) {
+      state.finishedAt = Date.now();
+      save();
+      world.openPresent();
+      sfx.bigWin();
+      setTimeout(() => sfx.cheer(), 800);
+    }
+    confetti(6000);
+    setTimeout(() => {
+      const mins = Math.round((state.finishedAt - state.startedAt) / 60000);
+      const hints = Object.values(state.hintsShown).reduce((a, b) => a + b, 0);
+      const body = openPanel(
+        `<div class="finale">
+          <div class="finale-emo">${emo('gift')}${emo('tree')}${emo('santa')}</div>
+          <h1>${CONFIG.finale.headline}</h1>
+          <p class="finale-msg">${CONFIG.finale.message}</p>
+          <div class="stats">
+            <div><b>${mins}</b><span>minutes</span></div>
+            <div><b>${state.ornaments.length}/${map.ornaments.length}</b><span>ornaments</span></div>
+            <div><b>${hints}</b><span>hints used</span></div>
+            <div><b>${state.falls}</b><span>icy splashes</span></div>
+          </div>
+          <p class="center"><button class="btn big ok">Keep exploring</button></p>
+        </div>`,
+        { cls: 'finale-panel' }
+      );
+      body.querySelector('.ok').onclick = closePanel;
+      updateHud();
+    }, 1500);
+  }
+
+  // ── Title screen ─────────────────────────────────────────────────────────
+  let mode = 'title';
+  const names = Object.values(CONFIG.kids).map((k) => k.name);
+  const title = $('#title');
+  title.innerHTML = `
+    <div class="title-card">
+      <div class="title-emo">${emo('tree')}${emo('snowman')}${emo('gift')}</div>
+      <h1>${CONFIG.gameTitle}</h1>
+      <p class="sub">A Christmas maze adventure for<br><b>${names.slice(0, -1).join(', ')} &amp; ${names.at(-1)}</b></p>
+      <div class="title-btns">
+        ${state.started ? '<button class="btn big go-continue">Continue the Adventure</button><button class="btn small ghost go-new">Start over from the beginning</button>' : '<button class="btn big go-new">Start the Adventure!</button>'}
+      </div>
+      <p class="title-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk &nbsp;·&nbsp; <kbd>Space</kbd> to interact</p>
+      <p class="title-tip">${emo('envelope')} Make sure you have your <b>Elf Alphabet</b> paper from a grown-up!</p>
+    </div>`;
+
+  function begin(fresh) {
+    unlockAudio();
+    startMusic();
+    if (fresh) {
+      resetState();
+      state.started = true;
+      state.startedAt = Date.now();
+      save();
+      location.reload();
+      return;
+    }
+    title.classList.add('hidden');
+    hud.classList.remove('hidden');
+    mode = 'play';
+    player.enabled = true;
+    updateHud();
+    if (!state.talkedToElf) toast(`${emo('elf')} Walk up to <b>Jingle the Elf</b> and press <kbd>Space</kbd>`, 6000);
+  }
+  title.querySelector('.go-continue')?.addEventListener('click', () => begin(false));
+  title.querySelector('.go-new')?.addEventListener('click', () => {
+    if (state.started && !confirm('Start over? All progress will be erased.')) return;
+    begin(true);
+  });
+  // After a fresh start reload, jump straight in.
+  if (state.started && !state.talkedToElf && Date.now() - state.startedAt < 5000) begin(false);
+
+  // ── Main loop ────────────────────────────────────────────────────────────
+  let last = performance.now();
+  let saveT = 0,
+    revealT = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const playing = mode === 'play' && !panelOpen();
+    player.enabled = playing;
+    player.update(dt);
+    player.inLakeZone = map.zone[map.idx(player.gx, player.gy)] === 4;
+
+    if (playing && player.fallT === 0) {
+      const thin = player.onThinIce();
+      if (thin) fallThroughIce(thin);
+      if (map.get(player.gx, player.gy) === T.LAKE || (player.gx === map.lake.entrance.x && player.gy === map.lake.entrance.y)) lakeEntered();
+      if (!state.lakeCrossed && map.zone[map.idx(player.gx, player.gy)] === 5) {
+        state.lakeCrossed = true;
+        startStage('chess');
+        save();
+        sfx.success();
+        toast(`${emo('ice')} You crossed the Frozen Lake! Brilliant map reading!`, 5000);
+        updateHud();
+      }
+      // ornaments
+      for (const o of map.ornaments) {
+        if (state.ornaments.includes(o.id)) continue;
+        const c = cellCenter(o.x, o.y);
+        if (Math.hypot(c.x - player.x, c.z - player.z) < 1.3) {
+          state.ornaments.push(o.id);
+          world.collectOrnament(o.id);
+          sfx.pickup();
+          toast(`${emo('sparkles')} Ornament found! (${state.ornaments.length}/${map.ornaments.length})`, 2000);
+          save();
+          updateHud();
+        }
+      }
+      nearby = findNearby();
+    } else nearby = null;
+    if (player.fallT > 0) player.fallT += dt;
+
+    const prompt = hud.querySelector('.hud-prompt');
+    if (nearby) {
+      prompt.innerHTML = `<kbd>Space</kbd> ${nearby.label()}`;
+      prompt.classList.remove('hidden');
+    } else prompt.classList.add('hidden');
+
+    revealT -= dt;
+    if (revealT <= 0) {
+      revealT = 0.15;
+      minimap.reveal(player.gx, player.gy, 2);
+      minimap.draw(player, state);
+    }
+    saveT -= dt;
+    if (saveT <= 0 && mode === 'play') {
+      saveT = 2;
+      state.player = { x: player.x, z: player.z, yaw: player.yaw };
+      state.explored = minimap.dump();
+      save();
+    }
+
+    player.applyCamera(world.camera);
+    world.update(dt, player);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Expose a tiny debug hook for grown-ups / testing.
+  window.__npm = { state, play: (id) => startMinigame(id), applyStage: (s) => (replaceState(applyStage({ ...state }, s)), location.reload()) };
+}
+
+function fmt(s) {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
