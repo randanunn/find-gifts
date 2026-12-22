@@ -10,8 +10,9 @@ const GOALS_NEEDED = 5;
 //        ✕ inside the posts = on target. ✕ outside = wide.
 // POWER: below SOFT_POWER it dribbles and Frosty just picks it up.
 //        above OVER_POWER it always sails over the bar. In between = on target.
-// SAVES: Frosty dives toward the ball and can reach REACH px from where he was
-//        standing when you kicked. Inside his reach = saved, outside = GOAL.
+// SAVES: Frosty dives toward the ball and can reach a set distance from where
+//        he was standing when you kicked. Inside his reach = saved, else GOAL.
+//        Slower (softer) kicks give him time to reach farther.
 // EXTRA: he always stops a 4th goal in a row, and he stops the winning goal
 //        until Prescott has missed at least MIN_MISSES times (so 7+ kicks).
 const SOFT_POWER = 0.3;
@@ -25,7 +26,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       <h2>${emo('soccer')} ${kidName}'s Snow Soccer</h2>
       <p>Score <b>${GOALS_NEEDED} goals</b> past Frosty the Snowman goalie!
       Press <kbd>SPACE</kbd> (or click) to lock your <b>aim</b>, then again to lock your <b>power</b>.
-      The <b>✕</b> shows where the ball will go. Kick it <b>away from Frosty</b>, hard enough that he can't grab it,
+      The <b>✕</b> shows where the ball will go. Kick it <b>far away from Frosty</b> and <b>hard</b> (slow kicks give him time to reach them),
       but not all the way to the top or it'll fly over!</p>
     </div>
     <div class="soccer-wrap"><canvas width="760" height="470"></canvas>
@@ -62,7 +63,11 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
 
   // Gentle easing: every miss makes Frosty a touch slower and shorter-armed.
   const ease = () => Math.min(misses, 6) + fails * 2;
-  const reach = () => Math.max(45, 80 - ease() * 6);
+  const REACH = 105, REACH_MIN = 65, SLOW_BONUS = 40;
+  const reach = (p = OVER_POWER) => {
+    const slow = Math.max(0, Math.min(1, (OVER_POWER - p) / (OVER_POWER - SOFT_POWER)));
+    return Math.max(REACH_MIN, REACH - ease() * 5) + slow * SLOW_BONUS;
+  };
   const patrolSpeed = () => Math.max(40, 85 - ease() * 6);
 
   const targetX = (a) => BALL0.x + Math.tan(a) * DIST;
@@ -90,7 +95,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     if (!inside(tx)) outcome = 'wide';
     else if (p > OVER_POWER) outcome = 'over';
     else if (p < SOFT_POWER) outcome = 'soft';
-    else if (Math.abs(tx - keeper.x) <= reach()) outcome = 'saved';
+    else if (Math.abs(tx - keeper.x) <= reach(p)) outcome = 'saved';
     else if (streak >= MAX_STREAK || (goals + 1 >= GOALS_NEEDED && misses < MIN_MISSES)) outcome = 'super';
     else outcome = 'goal';
 
@@ -103,7 +108,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     keeper.from = keeper.x;
     const dx = tx - keeper.x;
     const caught = outcome === 'saved' || outcome === 'super' || outcome === 'soft';
-    keeper.to = caught ? tx : keeper.x + Math.sign(dx || 1) * Math.min(Math.abs(dx), reach());
+    keeper.to = caught ? tx : keeper.x + Math.sign(dx || 1) * Math.min(Math.abs(dx), reach(p));
     keeper.diveDir = outcome === 'soft' ? 0 : Math.sign(dx || 1);
     keeper.diveStart = outcome === 'soft' ? 0.5 : 0.08;
   }
