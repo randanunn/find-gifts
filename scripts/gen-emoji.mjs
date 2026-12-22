@@ -19,7 +19,7 @@ const LIST = {
   party: '1f389', trophy: '1f3c6', smile: '1f60a', neutral: '1f610', sad: '1f622',
   cry: '1f62d', love: '1f970', sleepy: '1f634', scroll: '1f4dc', magnifier: '1f50d',
   map: '1f5fa', check: '2705', footprints: '1f463', envelope: '2709', ice: '1f9ca',
-  paper: '1f9fb', broom: '1f9f9', bulb: '1f4a1', clock: '23f0', speaker: '1f50a',
+  tag: '1f3f7', scissors: '2702', printer: '1f5a8', broom: '1f9f9', bulb: '1f4a1', clock: '23f0', speaker: '1f50a',
   mute: '1f507', goal: '1f945', baby: '1f476', heart: '2764', wave: '1f44b',
   mrsclaus: '1f936', crown: '1f451', robot: '1f916', mitten: '1f9e4', boom: '1f4a5',
   splash: '1f4a6', cold: '1f976', book: '1f4d6', pencil: '270f', confetti: '1f38a',

@@ -6,7 +6,7 @@ import { emo } from '../emoji.js';
 
 const BINS = [
   { id: 'toys', label: 'Toy Chest', emoji: 'teddy', items: ['teddy', 'yoyo', 'train', 'kite', 'drum', 'puzzle', 'robot'] },
-  { id: 'wrap', label: 'Wrapping Bin', emoji: 'ribbon', items: ['ribbon', 'paper', 'package', 'gift'] },
+  { id: 'wrap', label: 'Wrapping Bin', emoji: 'ribbon', items: ['ribbon', 'tag', 'package', 'gift', 'scissors'] },
   { id: 'treats', label: 'Treat Tray', emoji: 'cookie', items: ['cookie', 'cupcake', 'candy', 'lollipop', 'chocolate'] },
 ];
 const NEEDS = [
@@ -234,8 +234,21 @@ function mountOnce(root, { onWin, kidName, onFail }, fails, retry) {
     }
   }
 
+  // Twinkle cycles through ALL her needs in a shuffled order and never asks
+  // for the same thing twice in a row (pure random could repeat "hungry").
+  let needBag = [];
+  let lastNeed = null;
+  function nextNeed() {
+    if (!needBag.length) {
+      needBag = NEEDS.slice().sort(() => Math.random() - 0.5);
+      if (needBag[needBag.length - 1] === lastNeed) needBag.reverse();
+    }
+    lastNeed = needBag.pop();
+    return lastNeed;
+  }
+
   function ask() {
-    need = NEEDS[Math.floor(Math.random() * NEEDS.length)];
+    need = nextNeed();
     needLeft = cfg.patience;
     bubble.innerHTML = `${emo(need.emoji)}<small>I'm ${need.ask}!</small>`;
     bubble.classList.remove('hidden');

@@ -47,7 +47,7 @@ function guide() {
       <h1>${emo('santa')} Grown-Up Guide: ${CONFIG.gameTitle}</h1>
       <p>For ${nameList}. Plan on about <b>45–75 minutes</b> of play. Setup takes about 15 minutes.</p>
       <div class="row">
-        <button class="btn print-all">${emo('paper')} Print all clue cards</button>
+        <button class="btn print-all">${emo('printer')} Print all clue cards</button>
         <button class="btn ghost play">${emo('tree')} Open the game</button>
       </div>
     </header>
