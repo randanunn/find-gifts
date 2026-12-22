@@ -8,6 +8,10 @@ const GOALS_NEEDED = 5;
 // miss (save / over / wide) at least this many times before the winning goal.
 const MAX_STREAK = 3;
 const MIN_MISSES = 2;
+// Kick strength (0..1): below SOFT is always saved; below MEDIUM Frosty always
+// dives the right way. Above 0.857 the ball flies over the bar.
+const SOFT_POWER = 0.4;
+const MEDIUM_POWER = 0.55;
 
 export function mount(root, { onWin, kidName, fails = 0 }) {
   root.innerHTML = `
@@ -15,7 +19,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       <h2>${emo('soccer')} ${kidName}'s Snow Soccer</h2>
       <p>Score <b>${GOALS_NEEDED} goals</b> past Frosty the Snowman goalie!
       Press <kbd>SPACE</kbd> (or click) to lock your <b>aim</b>, then again to lock your <b>power</b>.
-      Tip: aim for the corners, and don't kick it too hard or it'll fly over!</p>
+      Tip: aim for the corners and kick it hard, but not SO hard that it flies over!</p>
     </div>
     <div class="soccer-wrap"><canvas width="760" height="470"></canvas>
       <div class="soccer-score"></div></div>`;
@@ -72,13 +76,16 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     const height = lockedPower * 150; // px above the goal line; bar is at 120
     const dur = 1.05 - lockedPower * 0.55;
     const onTarget = height <= 120 && tx >= GOAL.l + 8 && tx <= GOAL.r - 8;
+    const soft = lockedPower < SOFT_POWER; // slow rollers are always saved
     const mustSave =
       onTarget &&
-      (streak >= MAX_STREAK ||
+      (soft ||
+        streak >= MAX_STREAK ||
         (misses < MIN_MISSES && (goals + 1 >= GOALS_NEEDED || Math.random() < 0.3)));
-    flight = { tx, height, dur, t: 0, mustSave };
+    flight = { tx, height, dur, t: 0, mustSave, soft };
     // keeper guesses: mostly toward the ball, sometimes the wrong way
-    const guessRight = mustSave || Math.random() < Math.max(0.25, 0.6 - diff() * 0.05);
+    // medium-power shots give Frosty time to read them, so he always dives the right way
+    const guessRight = mustSave || lockedPower < MEDIUM_POWER || Math.random() < Math.max(0.25, 0.6 - diff() * 0.05);
     keeper.diveDir = guessRight ? Math.sign(tx - keeper.x) || 1 : -(Math.sign(tx - keeper.x) || 1);
     keeper.target = guessRight ? tx : keeper.x + keeper.diveDir * 80;
     // a "must save" dive is fast enough to get there in time
@@ -92,6 +99,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     const saved = !over && !wide && (f.mustSave || Math.abs(keeper.x - f.tx) < reach() + (keeper.dive > 0.5 ? 22 : 0));
     if (over) resultText = 'Over the bar! Not so hard!';
     else if (wide) resultText = 'Wide! Aim a little more inside.';
+    else if (saved && f.soft) resultText = 'Too soft! Frosty scooped it up.';
     else if (saved) resultText = 'SAVED by Frosty!';
     else resultText = 'GOOOOAL!';
     if (!over && !wide && !saved) {
