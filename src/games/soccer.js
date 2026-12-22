@@ -72,7 +72,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
 
   // Gentle easing: every miss makes Frosty a touch slower and shorter-armed.
   const ease = () => Math.min(misses, 6) + fails * 2;
-  const REACH = 115, REACH_MIN = 70, SLOW_BONUS = 40;
+  const REACH = 125, REACH_MIN = 75, SLOW_BONUS = 40;
   const reach = (p = OVER_POWER) => {
     const slow = Math.max(0, Math.min(1, (OVER_POWER - p) / (OVER_POWER - SOFT_POWER)));
     return Math.max(REACH_MIN, REACH - ease() * 5) + slow * SLOW_BONUS;
