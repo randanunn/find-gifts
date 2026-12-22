@@ -144,7 +144,7 @@ function boot() {
         .map((g) => {
           const sk = STAR_KEYS[g];
           const has = state.games[g];
-          return `<div class="hk ${has ? 'has' : ''}"><span class="hk-star">${has ? sk.letter : '?'}</span>${kidName(sk.kid)}</div>`;
+          return `<div class="hk ${has ? 'has' : ''}"><span class="hk-star"></span>${kidName(sk.kid)}</div>`;
         })
         .join('') +
       `<div class="hk-orn ${state.ornaments.length >= map.ornaments.length ? 'all' : ''}">${emo('sparkles')} Ornaments: ${state.ornaments.length}/${map.ornaments.length}</div>`;
@@ -280,7 +280,7 @@ function boot() {
       <p>Some silly elves played a prank: they locked up the <b>North Pole Ice Maze</b>, and the <b>Great Gift</b> is stuck in the Vault at the very end! Can you help me get it back?</p>
       <ul class="rules">
         <li>${emo('lock')} Some gates need secret codes that are hidden in your <b>REAL house</b>. Read the gate's riddle, then go hunting!</li>
-        <li>${emo('key')} Each of you has a special challenge: <b>${kidName('coco')}'s Art Studio</b>, <b>${kidName('prescott')}'s Snow Soccer</b>, <b>${kidName('beck')}'s Chess Lodge</b> and <b>${kidName('gwen')}'s Elf Workshop</b>. Win one to earn a <b>Star Key</b>.</li>
+        <li>${emo('key')} Each of you has a special challenge: <b>${kidName('coco')}'s Art Studio</b>, <b>${kidName('prescott')}'s Snow Soccer</b>, <b>${kidName('beck')}'s Chess Lodge</b> and <b>${kidName('gwen')}'s Elf Workshop</b>. Win one to earn a <b>Star Key</b> (a grown-up will hand it to you, so keep it secret!).</li>
         <li>${emo('envelope')} Keep your <b>Elf Alphabet</b> paper safe. You'll need it to read secret elf messages!</li>
         <li>${emo('scroll')} Everything you learn goes in your <b>Journal</b> (press <kbd>J</kbd>). If you get really stuck, a <b>Hint</b> button will appear.</li>
         <li>${emo('sparkles')} Grab any glowing <b>ornaments</b> you find. Can you find them all?</li>
@@ -323,15 +323,16 @@ function boot() {
         ? `<p>Gate 3 needs a <b>secret word</b>. The Snow King's scroll said:</p>${riddleHTML(C.shoe.riddle)}`
         : `<p>Gate 3 needs a <b>secret word</b>.</p><blockquote class="riddle">Only a chess champion can learn where it's hidden. Win at <b>${kidName('beck')}'s Chess Lodge</b> first!</blockquote>`;
     if (g.id === 'vault') {
-      const keys = ['workshop', 'chess', 'paint', 'soccer']; // shuffled order on purpose
+      // Never show the letters: each kid has their own printed Star Key.
+      const keys = ['workshop', 'chess', 'paint', 'soccer']; // not in age order, on purpose
       const chips = keys
-        .map((k) => `<div class="keychip ${state.games[k] ? '' : 'missing'}"><b>${state.games[k] ? STAR_KEYS[k].letter : '?'}</b><span>${kidName(STAR_KEYS[k].kid)}</span></div>`)
+        .map((k) => `<div class="keychip ${state.games[k] ? '' : 'missing'}"><b>${state.games[k] ? '✓' : '?'}</b><span>${kidName(STAR_KEYS[k].kid)}</span></div>`)
         .join('');
-      return `<p>The Vault needs a <b>4-letter password</b> made from your Star Keys:</p>
+      return `<p>The Vault opens with the <b>secret letters on your four Star Keys</b>. Each Star Key holder types their own letter. No peeking!</p>
         <div class="keychips">${chips}</div>
         ${
           state.games.workshop
-            ? `<p>But in what order? Twinkle's blanket note said:</p>${riddleHTML(C.mirror.riddle)}`
+            ? `<p>But who goes in which box? Twinkle's blanket note said:</p>${riddleHTML(C.mirror.riddle)}`
             : `<blockquote class="riddle">You need all four Star Keys first!</blockquote>`
         }`;
     }
@@ -340,6 +341,7 @@ function boot() {
   function openGate(g) {
     const stage = g.id;
     if (g.id === 'g1') addJournal('g1', 'Gate 1 Riddle', riddleHTML(C.fridge.riddle) + '<p>Decode the message with the Elf Alphabet.</p>');
+    if (g.id === 'vault') return openVault(g);
     const body = openPanel(
       `<h2>${emo(g.id === 'vault' ? 'key' : 'lock')} ${g.label}</h2>
       ${gateBody(g)}
@@ -371,6 +373,78 @@ function boot() {
         }
         shake(input);
         input.select();
+      }
+    });
+  }
+
+  // The Vault: four secret boxes. Each kid types the letter from their own
+  // printed Star Key; it shows as a star so nobody else sees it.
+  function openVault(g) {
+    const n = ANSWERS.vault.length;
+    const body = openPanel(
+      `<h2>${emo('key')} ${g.label}</h2>
+      ${gateBody(g)}
+      <form class="vaultform" autocomplete="off">
+        <div class="skboxes">${Array.from({ length: n }, (_, i) => `<label class="skbox"><input data-i="${i}" maxlength="2" spellcheck="false" autocapitalize="characters" aria-label="Box ${i + 1}"><span>Box ${i + 1}</span></label>`).join('')}</div>
+        <p class="center"><button class="btn big">Open the Vault ${emo('unlock')}</button></p>
+      </form>
+      <div class="gate-msg center"></div>
+      <div class="hints"></div>
+      <p class="center"><button class="linkish grownup-code">Grown-up code</button></p>`,
+      { cls: 'gate' }
+    );
+    const inputs = [...body.querySelectorAll('.skbox input')];
+    const letters = Array(n).fill('');
+    const show = () => inputs.forEach((el, i) => (el.value = letters[i] ? '★' : ''));
+    inputs.forEach((el, i) => {
+      el.addEventListener('input', () => {
+        const ch = normalize(el.value.replace(/★/g, '')).slice(-1);
+        letters[i] = ch;
+        show();
+        if (ch && i < n - 1) inputs[i + 1].focus();
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          if (letters[i]) letters[i] = '';
+          else if (i > 0) {
+            letters[i - 1] = '';
+            inputs[i - 1].focus();
+          }
+          show();
+        }
+      });
+      el.addEventListener('focus', () => el.select());
+    });
+    setTimeout(() => inputs[0].focus(), 50);
+    renderHints(body.querySelector('.hints'), 'vault');
+    body.querySelector('.vaultform').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (letters.some((l) => !l)) {
+        body.querySelector('.gate-msg').textContent = 'Every box needs a letter!';
+        return;
+      }
+      if (letters.join('') === ANSWERS.vault) {
+        closePanel();
+        unlockGate(g);
+        return;
+      }
+      body.querySelector('.gate-msg').textContent = "The Vault didn't budge. Check the order in the backwards note!";
+      if (currentStage() === 'vault') {
+        state.wrongTries.vault = (state.wrongTries.vault || 0) + 1;
+        save();
+        updateHintButton();
+      }
+      shake(body.querySelector('.skboxes'));
+      letters.fill('');
+      show();
+      inputs[0].focus();
+    });
+    body.querySelector('.grownup-code').addEventListener('click', () => {
+      const v = prompt('Grown-ups: type the master code to open the Vault');
+      if (v && normalize(v) === normalize(CONFIG.masterCode)) {
+        closePanel();
+        unlockGate(g);
       }
     });
   }
@@ -530,9 +604,10 @@ function boot() {
     sfx.bigWin();
     const body = openPanel(
       `<div class="starkey-reveal">
-        <div class="big-star">${sk.letter}</div>
+        <div class="big-star">${emo('sparkles')}</div>
         <h2>${kidName(sk.kid)} earned a Star Key!</h2>
-        <p class="muted">Star Key letter: <b>${sk.letter}</b>. Remember it!</p>
+        <p class="handoff">${emo('star')} <b>${kidName(sk.kid)}, go find a grown-up to get your Star Key!</b><br>
+        It has a <b>secret letter</b> on it. Don't show anyone. You'll need it at the very end!</p>
       </div>
       <h3>${emo('scroll')} ${clue.title}</h3>${clue.html}
       <p class="center"><button class="btn big ok">Got it!</button></p>`,

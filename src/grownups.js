@@ -41,7 +41,8 @@ function guide() {
     ['2', "Santa's Sack Math", C.tree.hideAt, 'Gate 2', ANSWERS.g2],
     ['3', 'Map of the Frozen Lake', C.bathtub.hideAt, 'Crossing the Frozen Lake', '(follow the map)'],
     ['4', 'Elf Word Jumble', C.shoe.hideAt, 'Gate 3', ANSWERS.g3],
-    ['5', 'Backwards Note', C.mirror.hideAt, 'The Vault', ANSWERS.vault],
+    ['5', 'Backwards Note', C.mirror.hideAt, 'The Vault (which order)', ''],
+    ['6', 'Star Keys (cut into 4)', 'Keep them in your pocket. Hand each kid theirs when their challenge says to', 'The Vault (each kid types their letter)', ANSWERS.vault],
   ];
   return `<div class="gu">
     <header class="gu-head">
@@ -56,9 +57,10 @@ function guide() {
     <section>
       <h2>Setup checklist</h2>
       <ol class="checklist">
-        <li>Click <b>Print all clue cards</b> (7 pages, color is best but not required). Turn on <i>"Background graphics"</i> in the print dialog.</li>
+        <li>Click <b>Print all clue cards</b> (8 pages, color is best but not required). Turn on <i>"Background graphics"</i> in the print dialog.</li>
         <li>Hide cards 1–5 in the spots below. Card 3 goes in a zip-top bag so it stays dry.</li>
         <li>Tape <b>card 5 (the backwards note)</b> to a bathroom mirror. The kids hold it up to the mirror to read it.</li>
+        <li>Cut out the 4 <b>Star Keys</b> (page 6) and keep them on you. When a kid wins their challenge, the game tells them to come get their Star Key from a grown-up. Hand it over and tell them not to show anyone!</li>
         <li>Hide the real presents, and set the finale message in <code>src/config.js</code> (it currently says: <i>"${CONFIG.finale.message}"</i>).</li>
         <li>Open the game on the computer, hand the kids the <b>Agent Envelope</b> (pages 0a + 0b), and click <b>Start the Adventure!</b></li>
       </ol>
@@ -79,7 +81,7 @@ function guide() {
         <li><b>Chess Lodge:</b> <b>${kidName('beck')}</b> jumps into the middle of a chess game as White, way ahead (queen, 2 rooks, bishop, knight vs. rook and knight), and has to checkmate the Snow King, who plays weak but real moves. Take-back and Hint buttons help, and the game saves as he goes. The scroll points to a <b>shoe by the front door</b> → word jumble → Gate 3 <code>${ANSWERS.g3}</code>.</li>
         <li><b>Maze C:</b> <b>${kidName('gwen')}'s Elf Workshop</b>: sort the elves' mess into bins while keeping Baby Twinkle happy for 70 seconds. Her note points to the <b>mirror</b>.</li>
         <li><b>Bonus:</b> if they find every glowing ornament, fireworks go off and they get a secret phrase to come say to you: <code>${CONFIG.ornamentBonus.phrase}</code>. The game doesn't mention a reward. Change the phrase in <code>src/config.js</code>.</li>
-        <li><b>The Vault:</b> the mirror note says to order the Star Keys youngest → oldest: ${['paint', 'soccer', 'chess', 'workshop'].map((g) => `${kidName(STAR_KEYS[g].kid)} <b>${STAR_KEYS[g].letter}</b>`).join(', ')} → <code>${ANSWERS.vault}</code>. Walk in and open the Great Gift!</li>
+        <li><b>The Vault:</b> each kid types the secret letter from their own printed Star Key into a box (it shows as ★). The mirror note says youngest goes in box 1, oldest in box 4: ${['paint', 'soccer', 'chess', 'workshop'].map((g) => `${kidName(STAR_KEYS[g].kid)} <b>${STAR_KEYS[g].letter}</b>`).join(', ')} → <code>${ANSWERS.vault}</code>. Walk in and open the Great Gift!</li>
       </ol>
     </section>
 
@@ -122,7 +124,7 @@ const card = (num, title, body, cls = '') => `
   </section>`;
 
 function cards() {
-  return [agentLetter(), alphabetCard(), fridgeCard(), treeCard(), lakeCard(), jumbleCard(), mirrorCard()].join('');
+  return [agentLetter(), alphabetCard(), fridgeCard(), treeCard(), lakeCard(), jumbleCard(), mirrorCard(), starKeysCard()].join('');
 }
 
 function agentLetter() {
@@ -233,6 +235,32 @@ function jumbleCard() {
      <div class="jumble">${rows}</div>
      <div class="jw-final"><p>Now read the <b>circled</b> letters from top to bottom. That's the secret word for <b>GATE 3</b>:</p>
      <div class="jw-boxes big">${[...ANSWERS.g3].map(() => '<span class="jb circ"></span>').join('')}</div></div>`
+  );
+}
+
+function starKeysCard() {
+  const where = {
+    paint: `${kidName('coco')}'s Art Studio`,
+    soccer: `${kidName('prescott')}'s Snow Soccer`,
+    chess: `${kidName('beck')}'s Chess Lodge`,
+    workshop: `${kidName('gwen')}'s Elf Workshop`,
+  };
+  const cells = ['paint', 'soccer', 'chess', 'workshop']
+    .map(
+      (g) => `<div class="starcard">
+        <div class="sc-star">${STAR_KEYS[g].letter}</div>
+        <div class="sc-title">SECRET STAR KEY</div>
+        <div class="sc-name">${kidName(STAR_KEYS[g].kid)}</div>
+        <div class="sc-note">Earned at ${where[g]}.<br>Don't show anyone until the Vault!</div>
+      </div>`
+    )
+    .join('');
+  return card(
+    '6',
+    `${emo('glowstar')} STAR KEYS ${emo('glowstar')}`,
+    `<p class="card-sub">Grown-ups: cut along the dashed lines. Give each kid their Star Key when they win their challenge.</p>
+     <div class="starcards">${cells}</div>`,
+    'card-stars'
   );
 }
 

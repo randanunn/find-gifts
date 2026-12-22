@@ -180,6 +180,30 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 }
 .keychip.missing b { background: #c4cbd8; color: #fff; }
 .starkey-reveal { text-align: center; }
+.big-star img.emo { width: 60px; height: 60px; }
+.handoff { font-size: 19px; background: #fff7d6; border: 3px dashed var(--gold); border-radius: 14px; padding: 12px 16px; }
+.skboxes { display: flex; justify-content: center; gap: 14px; margin: 16px 0 6px; }
+.skbox { display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 800; color: var(--green); }
+.skbox input {
+  width: 84px; height: 84px; text-align: center; font: 900 40px var(--font); color: #6b4d00; border: none; outline: none;
+  background: var(--gold); caret-color: transparent; cursor: pointer;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.skbox input { transition: transform 0.1s; }
+.skbox input:focus { background: #fff2a8; transform: scale(1.12); }
+.linkish { background: none; border: none; color: #8a94a8; text-decoration: underline; cursor: pointer; font: 600 13px var(--font); }
+/* Printable Star Key cut-outs */
+.starcards { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 10px; }
+.starcard { border: 3px dashed #b9b0a0; padding: 16px 10px 18px; display: flex; flex-direction: column; align-items: center; }
+.starcard .sc-star {
+  width: 2.3in; height: 2.3in; display: grid; place-items: center; background: #ffd23c; color: #6b4d00;
+  font: 900 1.15in var(--font); padding-top: 0.15in;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.starcard .sc-title { font: 900 18px var(--font); color: var(--red); letter-spacing: 1px; margin-top: 6px; }
+.starcard .sc-name { font: 800 24px var(--font); color: var(--ink); }
+.starcard .sc-note { font-size: 13px; color: #6b7891; text-align: center; }
 .big-star {
   margin: 0 auto; width: 130px; height: 130px; display: grid; place-items: center; font-size: 56px; font-weight: 900; color: #6b4d00;
   background: radial-gradient(#fff3b0, var(--gold)); animation: spin-in 0.9s cubic-bezier(.2,1.6,.4,1);

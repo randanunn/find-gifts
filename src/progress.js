@@ -66,8 +66,8 @@ export const HINTS = {
   ],
   vault: [
     ...C.mirror.hints,
-    'Line up your 4 Star Key letters from the YOUNGEST kid to the OLDEST kid.',
-    `${kidName('coco')}'s letter goes first, then ${kidName('prescott')}, then ${kidName('beck')}, then ${kidName('gwen')}.`,
+    'Each kid types the secret letter from their OWN Star Key. Youngest in box 1, oldest in box 4.',
+    `${kidName('coco')} types in box 1, then ${kidName('prescott')} in box 2, ${kidName('beck')} in box 3, and ${kidName('gwen')} in box 4.`,
   ],
 };
 

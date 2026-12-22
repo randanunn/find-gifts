@@ -64,10 +64,10 @@ export const STAR_KEYS = {
 
 export const MIRROR_MESSAGE = [
   'GREAT JOB, ELF AGENTS!',
-  'To open the Vault, line up your',
-  'four STAR KEY letters from the',
-  'YOUNGEST elf to the OLDEST elf.',
-  'That word is the password!',
+  'To open the Vault, each of you types',
+  'the secret letter from your STAR KEY.',
+  'The YOUNGEST elf goes in box 1,',
+  'and the OLDEST elf goes in box 4!',
 ];
 
 export const ANSWERS = {
