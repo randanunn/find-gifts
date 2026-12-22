@@ -57,13 +57,22 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     resultT = 0;
   let alive = true;
   let won = false;
+  // The aim sweep starts at a random spot/direction each kick, so it can't be
+  // timed by counting; you have to watch the ✕.
+  let aimPhase = 0,
+    aimDir = 1;
+  const randomizeAim = () => {
+    aimPhase = Math.random() * Math.PI * 2;
+    aimDir = Math.random() < 0.5 ? 1 : -1;
+  };
+  randomizeAim();
 
   const imgs = {};
   ['penguin', 'santa', 'elf', 'deer', 'snowman'].forEach((n) => emojiImage(n).then((i) => (imgs[n] = i)));
 
   // Gentle easing: every miss makes Frosty a touch slower and shorter-armed.
   const ease = () => Math.min(misses, 6) + fails * 2;
-  const REACH = 105, REACH_MIN = 65, SLOW_BONUS = 40;
+  const REACH = 115, REACH_MIN = 70, SLOW_BONUS = 40;
   const reach = (p = OVER_POWER) => {
     const slow = Math.max(0, Math.min(1, (OVER_POWER - p) / (OVER_POWER - SOFT_POWER)));
     return Math.max(REACH_MIN, REACH - ease() * 5) + slow * SLOW_BONUS;
@@ -153,6 +162,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
   function reset() {
     phase = 'aim';
     t = 0;
+    randomizeAim();
     ball = { ...BALL0, s: 1, a: 1 };
     flight = null;
     keeper.dive = 0;
@@ -189,7 +199,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       if (keeper.x > GOAL.r - 55) keeper.dir = -1;
       if (keeper.x < GOAL.l + 55) keeper.dir = 1;
     }
-    if (phase === 'aim') aim = Math.sin(t * 3.4) * AIM_MAX;
+    if (phase === 'aim') aim = Math.sin(t * 3.4 * aimDir + aimPhase) * AIM_MAX;
     if (phase === 'power') power = (1 - Math.cos(t * 2.6)) / 2;
     if (phase === 'flying') {
       const f = flight;
