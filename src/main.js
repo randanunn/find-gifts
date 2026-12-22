@@ -227,7 +227,7 @@ function boot() {
     ...map.stations.map((s) => ({
       kind: 'station',
       ...s,
-      label: () => (state.games[s.id] ? `Read ${stationTitle(s.id)} clue again` : `Play ${stationTitle(s.id)}`),
+      label: () => (state.games[s.id] ? `${stationTitle(s.id)}: clue / play again` : `Play ${stationTitle(s.id)}`),
       act: () => (state.games[s.id] ? showStationClue(s.id) : startMinigame(s.id)),
     })),
     {
@@ -544,9 +544,14 @@ function boot() {
       mode = 'play';
       player.enabled = true;
     };
+    const replay = state.games[id]; // already won before: just for fun
     const win = () => {
       close();
-      completeStation(id);
+      if (replay) {
+        confetti(2500);
+        sfx.success();
+        toast(`${emo('trophy')} You did it again, ${name}! (Your Star Key is already earned.)`, 4000);
+      } else completeStation(id);
     };
     destroyGame = GAMES[id].mount(root, {
       kidName: name,
@@ -627,7 +632,17 @@ function boot() {
 
   function showStationClue(id) {
     const clue = STATION_CLUES[id]();
-    openPanel(`<h2>${emo('scroll')} ${clue.title}</h2>${clue.html}`, { cls: 'small' });
+    const body = openPanel(
+      `<h2>${emo('scroll')} ${clue.title}</h2>${clue.html}
+      <div class="panel-actions"><button class="btn big again">${emo('party')} Play ${stationTitle(id)} again</button>
+      <button class="btn small ghost done">Close</button></div>`,
+      { cls: 'small' }
+    );
+    body.querySelector('.again').onclick = () => {
+      closePanel();
+      startMinigame(id);
+    };
+    body.querySelector('.done').onclick = closePanel;
   }
 
   // ── Journal / help ───────────────────────────────────────────────────────
