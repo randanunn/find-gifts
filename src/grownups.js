@@ -74,7 +74,7 @@ function guide() {
       <ol class="flow">
         <li><b>Courtyard:</b> talk to Jingle the elf. Gate 1's riddle sends them to the <b>fridge</b>, where they decode the emblem message with the Elf Alphabet → <code>${ANSWERS.g1}</code>.</li>
         <li><b>Maze A:</b> find <b>${kidName('coco')}'s Art Studio</b> (paint-by-number). The finished picture is a Christmas tree with presents, so they look <b>under the tree</b> → Santa's Sack Math → Gate 2 <code>${ANSWERS.g2}</code>.</li>
-        <li><b>Maze B:</b> <b>${kidName('prescott')}'s Snow Soccer</b> (score 3 penalty kicks). Frosty's note points to the <b>bathtub</b>, where the <b>Frozen Lake map</b> is.</li>
+        <li><b>Maze B:</b> <b>${kidName('prescott')}'s Snow Soccer</b> (score 5 penalty kicks). Frosty's note points to the <b>bathtub</b>, where the <b>Frozen Lake map</b> is.</li>
         <li><b>Frozen Lake:</b> a 9×13 grid of identical ice. Only the path on the map is safe. Falling in just sends them back to the shore.</li>
         <li><b>Chess Lodge:</b> <b>${kidName('beck')}</b> solves 3 checkmate puzzles (two mate-in-1, one mate-in-2; any real mate is accepted). The scroll points to a <b>shoe by the front door</b> → word jumble → Gate 3 <code>${ANSWERS.g3}</code>.</li>
         <li><b>Maze C:</b> <b>${kidName('gwen')}'s Elf Workshop</b>: sort the elves' mess into bins while keeping Baby Twinkle happy for 70 seconds. Her note points to the <b>mirror</b>.</li>

@@ -3,7 +3,11 @@
 import { sfx } from '../audio.js';
 import { emo, emojiImage } from '../emoji.js';
 
-const GOALS_NEEDED = 3;
+const GOALS_NEEDED = 5;
+// Frosty is no pushover: he always stops a hot streak, and Prescott has to
+// miss (save / over / wide) at least this many times before the winning goal.
+const MAX_STREAK = 3;
+const MIN_MISSES = 2;
 
 export function mount(root, { onWin, kidName, fails = 0 }) {
   root.innerHTML = `
@@ -23,7 +27,8 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
   const BALL0 = { x: 380, y: 420 };
   let goals = 0,
     shots = 0,
-    misses = 0;
+    misses = 0,
+    streak = 0;
   let phase = 'aim'; // aim → power → flying → result
   let t = 0,
     aim = 0,
@@ -66,27 +71,36 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     const tx = BALL0.x + Math.tan(lockedAim) * dist;
     const height = lockedPower * 150; // px above the goal line; bar is at 120
     const dur = 1.05 - lockedPower * 0.55;
-    flight = { tx, height, dur, t: 0 };
+    const onTarget = height <= 120 && tx >= GOAL.l + 8 && tx <= GOAL.r - 8;
+    const mustSave =
+      onTarget &&
+      (streak >= MAX_STREAK ||
+        (misses < MIN_MISSES && (goals + 1 >= GOALS_NEEDED || Math.random() < 0.3)));
+    flight = { tx, height, dur, t: 0, mustSave };
     // keeper guesses: mostly toward the ball, sometimes the wrong way
-    const guessRight = Math.random() < Math.max(0.25, 0.6 - diff() * 0.05);
+    const guessRight = mustSave || Math.random() < Math.max(0.25, 0.6 - diff() * 0.05);
     keeper.diveDir = guessRight ? Math.sign(tx - keeper.x) || 1 : -(Math.sign(tx - keeper.x) || 1);
     keeper.target = guessRight ? tx : keeper.x + keeper.diveDir * 80;
+    // a "must save" dive is fast enough to get there in time
+    keeper.speed = mustSave ? Math.max(diveSpeed(), (Math.abs(tx - keeper.x) / Math.max(0.15, dur - 0.12)) * 1.15) : diveSpeed();
   }
 
   function finish() {
     const f = flight;
     const over = f.height > 120;
     const wide = f.tx < GOAL.l + 8 || f.tx > GOAL.r - 8;
-    const saved = !over && !wide && Math.abs(keeper.x - f.tx) < reach() + (keeper.dive > 0.5 ? 22 : 0);
+    const saved = !over && !wide && (f.mustSave || Math.abs(keeper.x - f.tx) < reach() + (keeper.dive > 0.5 ? 22 : 0));
     if (over) resultText = 'Over the bar! Not so hard!';
     else if (wide) resultText = 'Wide! Aim a little more inside.';
     else if (saved) resultText = 'SAVED by Frosty!';
     else resultText = 'GOOOOAL!';
     if (!over && !wide && !saved) {
       goals++;
+      streak++;
       sfx.cheer();
     } else {
       misses++;
+      streak = 0;
       sfx.wrong();
     }
     phase = 'result';
@@ -145,7 +159,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       ball.s = 1 - 0.45 * k;
       if (f.t > 0.12) {
         const dx = keeper.target - keeper.x;
-        keeper.x += Math.sign(dx) * Math.min(Math.abs(dx), diveSpeed() * dt);
+        keeper.x += Math.sign(dx) * Math.min(Math.abs(dx), keeper.speed * dt);
         keeper.dive = Math.min(1, keeper.dive + dt * 4);
       }
       if (k >= 1) finish();

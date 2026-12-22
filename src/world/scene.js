@@ -217,7 +217,7 @@ export class World {
     // Warning sign at the shore
     const s = makeLabel(['THIN ICE!', 'Only ONE safe path...'], { emoji: 'ice', bg: 'rgba(20,60,120,0.92)' });
     const e = cellCenter(lake.entrance.x, lake.entrance.y);
-    s.position.set(e.x, 3.9, e.z + 0.8);
+    s.position.set(e.x, 2.55, e.z + 0.8); // below hedge tops: only visible once you're in line of sight
     this.scene.add(s);
   }
 
@@ -242,17 +242,19 @@ export class World {
       group.position.copy(c);
       const door = new THREE.Group();
       const isVault = g.id === 'vault';
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, WALL_H - 0.05, CELL), isVault ? vaultMat : wrap);
-      slab.position.y = WALL_H / 2;
+      // Everything on a gate stays below the hedge tops so it can't be spotted from afar.
+      const DOOR_H = WALL_H - 0.75;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, DOOR_H, CELL), isVault ? vaultMat : wrap);
+      slab.position.y = DOOR_H / 2;
       door.add(slab);
-      const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.54, WALL_H - 0.05, 0.35), gold);
-      r1.position.y = WALL_H / 2;
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.54, DOOR_H, 0.35), gold);
+      r1.position.y = DOOR_H / 2;
       const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, CELL), gold);
-      r2.position.y = WALL_H / 2;
+      r2.position.y = DOOR_H / 2;
       door.add(r1, r2);
       for (const side of [-1, 1]) {
         const loop = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), gold);
-        loop.position.set(0, WALL_H + 0.25, side * 0.35);
+        loop.position.set(0, DOOR_H + 0.25, side * 0.35);
         loop.rotation.y = Math.PI / 2;
         loop.rotation.x = side * 0.5;
         door.add(loop);
@@ -260,18 +262,23 @@ export class World {
       // padlock emoji on both faces
       for (const side of [-1, 1]) {
         const lock = emojiSprite('lock', 0.9);
-        lock.position.set(side * 0.45, WALL_H / 2, 0);
+        lock.position.set(side * 0.45, DOOR_H / 2 - 0.3, 0);
         door.add(lock);
       }
       group.add(door);
       for (const side of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, WALL_H + 0.6, 12), cane);
-        post.position.set(0, (WALL_H + 0.6) / 2, side * (CELL / 2 - 0.05));
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, WALL_H - 0.1, 12), cane);
+        post.position.set(0, (WALL_H - 0.1) / 2, side * (CELL / 2 - 0.05));
         group.add(post);
       }
       const label = makeLabel(g.label, { emoji: isVault ? 'key' : 'lock', bg: isVault ? 'rgba(20,90,45,0.95)' : undefined });
-      label.position.set(0, WALL_H + 1.25, 0);
-      group.add(label);
+      const plaqueMat = new THREE.MeshBasicMaterial({ map: label.material.map, transparent: true });
+      for (const side of [-1, 1]) {
+        const plaque = new THREE.Mesh(new THREE.PlaneGeometry(label.scale.x * 0.95, label.scale.y * 0.95), plaqueMat);
+        plaque.position.set(side * 0.28, DOOR_H - 0.45, 0);
+        plaque.rotation.y = side * Math.PI / 2;
+        door.add(plaque);
+      }
       this.scene.add(group);
       this.gateObjs[g.id] = { group, door, label, opening: 0, open: false };
     }
@@ -281,7 +288,6 @@ export class World {
     const g = this.gateObjs[id];
     if (!g || g.open) return;
     g.open = true;
-    g.label.userData.redraw('OPEN!');
     if (instant) {
       g.door.visible = false;
       g.opening = 1;
@@ -309,15 +315,12 @@ export class World {
       group.rotation.y = this.faceOpen(s.x, s.y);
       this.scene.add(group);
       const label = makeLabel(meta[s.id].title, { emoji: meta[s.id].emoji, bg: 'rgba(20,70,40,0.94)', scale: 1.1 });
-      label.position.set(c.x, 3.6, c.z);
+      label.position.set(c.x, 2.85, c.z); // below hedge tops
       this.scene.add(label);
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color: 0xffd23c }));
-      star.position.set(c.x, 4.6, c.z);
-      this.scene.add(star);
       const glow = new THREE.PointLight(0xffd27a, 10, 8, 1.5);
       glow.position.set(c.x, 2.6, c.z);
       this.scene.add(glow);
-      this.stationObjs[s.id] = { group, label, star, glow, title: meta[s.id].title };
+      this.stationObjs[s.id] = { group, label, glow, title: meta[s.id].title };
     }
   }
 
@@ -325,7 +328,6 @@ export class World {
     const o = this.stationObjs[id];
     if (!o || o.done) return;
     o.done = true;
-    o.star.material.color.set(0x44ff88);
     o.label.userData.redraw(['✓ ' + o.title]);
   }
 
@@ -613,8 +615,8 @@ export class World {
     light.position.set(c.x, 3.5, c.z);
     this.scene.add(light);
     this.vault = { group: g, lid, opening: 0 };
-    const label = makeLabel(['The Great Gift', 'of the North Pole'], { emoji: 'gift', scale: 1.2 });
-    label.position.set(c.x, 4.2, c.z);
+    const label = makeLabel(['The Great Gift', 'of the North Pole'], { emoji: 'gift' });
+    label.position.set(c.x + 1.8, 2.7, c.z); // in front of the present, below hedge tops
     this.scene.add(label);
   }
 
@@ -731,8 +733,6 @@ export class World {
     }
 
     for (const o of Object.values(this.stationObjs)) {
-      o.star.rotation.y = t * 2;
-      o.star.position.y = 4.6 + Math.sin(t * 2) * 0.12;
       o.glow.intensity = o.done ? 4 : 9 + Math.sin(t * 3) * 3;
     }
 

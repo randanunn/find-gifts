@@ -395,7 +395,7 @@ function boot() {
     if (!named[stage]) {
       openPanel(
         `<h2>${emo('bulb')} Hints</h2><p><b>Goal:</b> ${objective()}</p>
-         <p>Use the <b>map</b> in the top corner: yellow dots are challenges and red dots are locked gates. Glowing gold stars float above every challenge!</p>`,
+         <p>Use the <b>map</b> in the top corner: yellow dots are challenges and red dots are locked gates. Every challenge has a big green sign and a warm glow, but you have to find your way to it!</p>`,
         { cls: 'small' }
       );
       return;
@@ -585,7 +585,25 @@ function boot() {
       <p>${state.games.soccer ? 'Frosty\'s note told you where to find the map. Go get it!' : `Maybe someone knows where a map is... Have you played <b>${kidName('prescott')}'s Snow Soccer</b> yet?`}</p>
       <p class="muted">If you fall in, you'll pop back to the shore. No harm done (just cold toes!).</p>`;
     addJournal('lake', 'The Frozen Lake', html);
-    openPanel(`<h2>${emo('ice')} THIN ICE!</h2>${html}`, { cls: 'small' });
+    const buttons = state.games.soccer
+      ? `<button class="btn big found">${emo('map')} We found the map! Let's cross!</button>
+         <button class="btn small ghost notyet">We still need to find it</button>`
+      : `<button class="btn big notyet">OK! We'll find the soccer field first</button>`;
+    const body = openPanel(`<h2>${emo('ice')} THIN ICE!</h2>${html}<div class="panel-actions">${buttons}</div>`, { cls: 'small' });
+    body.querySelector('.found')?.addEventListener('click', () => {
+      closePanel();
+      sfx.jingle();
+      toast(`${emo('footprints')} Hold the map with START at the bottom and count the squares!`, 5000);
+    });
+    body.querySelector('.notyet').addEventListener('click', () => {
+      closePanel();
+      toast(
+        state.games.soccer
+          ? `${emo('scroll')} Frosty's note tells you where the map is. Press <kbd>J</kbd> to read it again!`
+          : `${emo('soccer')} Look for ${kidName('prescott')}'s Snow Soccer field in this maze.`,
+        5000
+      );
+    });
   }
 
   // ── Finale ───────────────────────────────────────────────────────────────

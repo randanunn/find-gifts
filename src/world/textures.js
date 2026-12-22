@@ -230,8 +230,14 @@ export function makeLabel(lines, { emoji, color = '#fff', bg = 'rgba(120,10,25,0
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     lines.forEach((line, i) => {
-      const size = i === 0 ? 54 : 40;
+      let size = i === 0 ? 54 : 40;
       g.font = `800 ${size}px "Trebuchet MS", system-ui, sans-serif`;
+      const room = c.width - 48 - (i === 0 && img ? 68 : 0);
+      const measured = g.measureText(line).width;
+      if (measured > room) {
+        size = Math.floor((size * room) / measured);
+        g.font = `800 ${size}px "Trebuchet MS", system-ui, sans-serif`;
+      }
       let x = c.width / 2;
       const y = 64 + i * 70;
       if (i === 0 && img) {
@@ -246,7 +252,7 @@ export function makeLabel(lines, { emoji, color = '#fff', bg = 'rgba(120,10,25,0
   };
   draw(null);
   if (emoji) emojiImage(emoji).then(draw);
-  const mat = new THREE.SpriteMaterial({ map: texture, depthWrite: false, fog: false });
+  const mat = new THREE.SpriteMaterial({ map: texture, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
   const aspect = c.width / c.height;
   sprite.scale.set(2.2 * scale, (2.2 * scale) / aspect, 1);
