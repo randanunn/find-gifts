@@ -861,7 +861,11 @@ function boot() {
           save();
           updateHud();
           if (state.ornaments.length >= map.ornaments.length) celebrateOrnaments();
-          else toast(`${emo('sparkles')} Ornament found! (${state.ornaments.length}/${map.ornaments.length})`, 2000);
+          else
+            toast(
+              `${emo('sparkles')} Ornament found! <b>${state.ornaments.length}/${map.ornaments.length}</b> &nbsp;·&nbsp; Find all ${map.ornaments.length} for a secret surprise! ${emo('gift')}`,
+              3500
+            );
         }
       }
       nearby = findNearby();

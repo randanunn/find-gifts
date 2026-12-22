@@ -108,9 +108,18 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     keeper.from = keeper.x;
     const dx = tx - keeper.x;
     const caught = outcome === 'saved' || outcome === 'super' || outcome === 'soft';
-    keeper.to = caught ? tx : keeper.x + Math.sign(dx || 1) * Math.min(Math.abs(dx), reach(p));
-    keeper.diveDir = outcome === 'soft' ? 0 : Math.sign(dx || 1);
+    const d = Math.sign(dx || 1);
+    // On a catch, his body stops a little short and his arm stretches the rest
+    // of the way, so the mitten meets the ball exactly where it crosses.
+    keeper.catching = outcome === 'saved' || outcome === 'super';
+    if (outcome === 'soft') keeper.to = tx; // walks over, ball rolls into him
+    else if (keeper.catching) keeper.to = keeper.x + d * Math.max(0, Math.abs(dx) - 30);
+    else keeper.to = keeper.x + d * Math.min(Math.abs(dx), reach(p)); // falls short
+    keeper.to = Math.max(GOAL.l + 25, Math.min(GOAL.r - 25, keeper.to)); // never leaves the goal mouth
+    keeper.diveDir = outcome === 'soft' ? 0 : d;
+    keeper.tiltMax = keeper.catching ? 0.35 : 0.9;
     keeper.diveStart = outcome === 'soft' ? 0.5 : 0.08;
+    keeper.glove = null;
   }
 
   function finish() {
@@ -148,6 +157,8 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     flight = null;
     keeper.dive = 0;
     keeper.diveDir = 0;
+    keeper.catching = false;
+    keeper.glove = null;
   }
 
   function updateScore() {
@@ -191,6 +202,13 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       const dk = Math.max(0, Math.min(1, (f.t - f.dur * keeper.diveStart) / (f.dur * (1 - keeper.diveStart))));
       keeper.x = keeper.from + (keeper.to - keeper.from) * (1 - Math.pow(1 - dk, 2));
       keeper.dive = keeper.diveDir ? dk : 0;
+      if (keeper.catching) {
+        // mitten reaches out from its resting spot and meets the ball at k = 1
+        const rest = keeperPoint(52 * keeper.diveDir, -98);
+        const s = Math.max(0, Math.min(1, (k - 0.45) / 0.55));
+        const e = 1 - Math.pow(1 - s, 2);
+        keeper.glove = { x: rest.x + (ball.x - rest.x) * e, y: rest.y + (ball.y - rest.y) * e };
+      }
       if (k >= 1) finish();
     }
     if (phase === 'result') {
@@ -323,9 +341,11 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       g.fillText('POWER', x - 8, y + h + 20);
     }
     // ball
+    drawCatch('arm');
     g.globalAlpha = ball.a ?? 1;
     drawBall(ball.x, ball.y, 16 * ball.s);
     g.globalAlpha = 1;
+    drawCatch('mitten');
 
     // prompt / result
     g.textAlign = 'center';
@@ -367,12 +387,49 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     g.fill();
   }
 
+  const keeperTilt = () => keeper.diveDir * keeper.dive * (keeper.tiltMax ?? 0.9);
+  /** World position of a point on Frosty (local coords, feet at 0,0). */
+  function keeperPoint(lx, ly) {
+    const a = keeperTilt();
+    return { x: keeper.x + lx * Math.cos(a) - ly * Math.sin(a), y: GOAL.line + lx * Math.sin(a) + ly * Math.cos(a) };
+  }
+
+  /** The stretching arm + mitten that actually catches the ball (drawn over it). */
+  function drawCatch(layer) {
+    if (!keeper.glove) return;
+    const d = keeper.diveDir || 1;
+    const sh = keeperPoint(18 * d, -74);
+    const gl = keeper.glove;
+    if (layer === 'arm') {
+      g.strokeStyle = '#6b3e1e';
+      g.lineWidth = 5;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(sh.x, sh.y);
+      g.lineTo(gl.x - d * 4, gl.y + 2);
+      g.stroke();
+    } else {
+      g.fillStyle = '#d4142a';
+      g.strokeStyle = '#8a0c1c';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(gl.x + d * 6, gl.y - 2, 11, 9, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.beginPath(); // thumb
+      g.arc(gl.x + d * 2, gl.y - 10, 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+  }
+
   function drawKeeper() {
     const x = keeper.x,
       base = GOAL.line;
+    const catchSide = keeper.glove ? keeper.diveDir || 1 : 0;
     g.save();
     g.translate(x, base);
-    g.rotate(keeper.diveDir * keeper.dive * 0.9);
+    g.rotate(keeperTilt());
     g.fillStyle = '#fff';
     g.strokeStyle = '#9bb0cc';
     g.lineWidth = 2;
@@ -389,14 +446,18 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     g.strokeStyle = '#6b3e1e';
     g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(-18, -74);
-    g.lineTo(-50, -96);
-    g.moveTo(18, -74);
-    g.lineTo(50, -96);
+    if (catchSide !== -1) {
+      g.moveTo(-18, -74);
+      g.lineTo(-50, -96);
+    }
+    if (catchSide !== 1) {
+      g.moveTo(18, -74);
+      g.lineTo(50, -96);
+    }
     g.stroke();
     g.fillStyle = '#d4142a';
-    circ(-52, -98, 8);
-    circ(52, -98, 8);
+    if (catchSide !== -1) circ(-52, -98, 8);
+    if (catchSide !== 1) circ(52, -98, 8);
     // face
     g.fillStyle = '#222';
     g.beginPath();
