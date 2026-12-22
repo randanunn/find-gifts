@@ -28,6 +28,15 @@ export const CONFIG = {
       'and say the secret words: "JINGLE ALL THE WAY!"',
   },
 
+  // BONUS: finding every glowing ornament in the maze sets off fireworks and
+  // reveals this secret phrase for the kids to come say to you. (The game
+  // doesn't mention a reward, so whatever you give them is a surprise!)
+  ornamentBonus: {
+    headline: 'YOU FOUND EVERY ORNAMENT!',
+    phrase: 'TEN SHINY ORNAMENTS FOR THE NORTH POLE TREE!',
+    message: 'Super secret bonus! Go find a grown-up and say this phrase all together, at the same time:',
+  },
+
   // Where each printed clue card gets hidden. `riddle` is what the kids see in
   // the game. `hideAt` only appears on the grown-up page. If you change a
   // hiding spot, change its riddle so it still points there.

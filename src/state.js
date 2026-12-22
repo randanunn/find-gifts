@@ -1,5 +1,5 @@
 // Saved progress (localStorage) so a refresh or closed tab never loses work.
-const KEY = 'north-pole-maze-save-v1';
+export const KEY = 'north-pole-maze-save-v1';
 
 export function freshState() {
   return {
@@ -18,6 +18,7 @@ export function freshState() {
     seen: {}, // misc flags
     explored: null, // base64 bitmap
     player: null, // {x, z, yaw}
+    rev: 0, // bumped when progress is replaced/erased, so other open tabs reload
     gameFails: {}, // minigame -> losses (makes them easier)
     wrongTries: {}, // gate -> wrong codes typed
     hintsVisibleAt: {}, // stage -> when the Hint button first appeared
@@ -46,13 +47,13 @@ export function save() {
 }
 
 export function resetState() {
-  state = freshState();
+  state = { ...freshState(), rev: Date.now() };
   save();
   return state;
 }
 
 export function replaceState(s) {
-  state = { ...freshState(), ...s };
+  state = { ...freshState(), ...s, rev: Date.now() };
   save();
 }
 

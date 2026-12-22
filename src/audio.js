@@ -140,6 +140,17 @@ export const sfx = {
     noise(t, 1.4, { vol: 0.25, filter: 'bandpass', freq: 1200, q: 0.6 });
     for (let i = 0; i < 8; i++) bell(t + i * 0.1, 0.07);
   },
+  boom() {
+    if (!ensure()) return;
+    const t = ctx.currentTime;
+    noise(t, 0.9, { vol: 0.55, filter: 'lowpass', freq: 900, slideTo: 120 });
+    tone(70, t, 0.6, { type: 'sine', vol: 0.4, slideTo: 35 });
+    for (let i = 0; i < 6; i++) noise(t + 0.25 + Math.random() * 0.6, 0.05, { vol: 0.12, freq: 5000 }); // crackle
+  },
+  whistle() {
+    if (!ensure()) return;
+    tone(600, ctx.currentTime, 0.7, { type: 'sine', vol: 0.06, slideTo: 1800 });
+  },
   door() {
     if (!ensure()) return;
     const t = ctx.currentTime;

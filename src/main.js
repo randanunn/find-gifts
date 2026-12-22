@@ -1,11 +1,11 @@
 import './style.css';
 import { CONFIG } from './config.js';
-import { state, save, resetState, addJournal, startStage, replaceState } from './state.js';
+import { state, save, resetState, addJournal, startStage, replaceState, KEY } from './state.js';
 import { buildMap, CELL, T } from './world/map.js';
 import { World, cellCenter } from './world/scene.js';
 import { Player } from './world/player.js';
 import { Minimap } from './ui/minimap.js';
-import { openPanel, closePanel, panelOpen, toast, shake, confetti, $, h } from './ui/ui.js';
+import { openPanel, closePanel, panelOpen, toast, shake, confetti, fireworks, $, h } from './ui/ui.js';
 import { sfx, unlockAudio, startMusic, toggleMusic, isMusicOff } from './audio.js';
 import { emo } from './emoji.js';
 import { ANSWERS, STAR_KEYS, normalize, kidName } from './puzzles.js';
@@ -24,6 +24,18 @@ if (location.hash === '#grownups') {
 window.addEventListener('hashchange', () => location.reload());
 
 function boot() {
+  // If the grown-up page (another tab) jumps to a stage or erases progress,
+  // reload this tab so it doesn't overwrite that with its own autosave.
+  const loadedRev = state.rev || 0;
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    try {
+      if ((JSON.parse(e.newValue).rev || 0) > loadedRev) location.reload();
+    } catch {
+      /* ignore */
+    }
+  });
+
   const map = buildMap();
   const app = document.getElementById('app');
   const world = new World(map, app);
@@ -135,7 +147,7 @@ function boot() {
           return `<div class="hk ${has ? 'has' : ''}"><span class="hk-star">${has ? sk.letter : '?'}</span>${kidName(sk.kid)}</div>`;
         })
         .join('') +
-      `<div class="hk-orn">${emo('sparkles')} Ornaments: ${state.ornaments.length}/${map.ornaments.length}</div>`;
+      `<div class="hk-orn ${state.ornaments.length >= map.ornaments.length ? 'all' : ''}">${emo('sparkles')} Ornaments: ${state.ornaments.length}/${map.ornaments.length}</div>`;
     hud.querySelector('.hud-obj').innerHTML = `${emo('scroll')} <b>Goal:</b> ${objective()}`;
     updateHintButton();
   }
@@ -624,6 +636,44 @@ function boot() {
     });
   }
 
+  // ── Bonus: every ornament found ──────────────────────────────────────────
+  function bonusHTML() {
+    const b = CONFIG.ornamentBonus;
+    return `<p class="center">${b.message}</p>
+      <div class="bonus-phrase">“${b.phrase}”</div>`;
+  }
+
+  function celebrateOrnaments() {
+    if (state.seen.ornamentBonus) return;
+    state.seen.ornamentBonus = true;
+    save();
+    addJournal('bonus', `${emo('sparkles')} Secret Bonus Phrase`, bonusHTML());
+    hud.querySelector('.hk-orn')?.classList.add('all');
+    sfx.bigWin();
+    fireworks(
+      8000,
+      () => sfx.boom(),
+      () => Math.random() < 0.5 && sfx.whistle()
+    );
+    setTimeout(() => confetti(4000), 600);
+    setTimeout(() => {
+      const n = map.ornaments.length;
+      const body = openPanel(
+        `<div class="bonus">
+          <div class="bonus-orns">${Array.from({ length: n }, () => emo('sparkles')).join('')}</div>
+          <h1>${CONFIG.ornamentBonus.headline}</h1>
+          <p class="center"><b>All ${n} ornaments!</b> The whole North Pole is sparkling because of you!</p>
+          ${bonusHTML()}
+          <p class="center muted">(It's saved in your Journal too, so you won't forget it.)</p>
+          <p class="center"><button class="btn big ok">We'll go say it!</button></p>
+        </div>`,
+        { cls: 'bonus-panel' }
+      );
+      body.querySelector('.ok').onclick = closePanel;
+      sfx.cheer();
+    }, 2600);
+  }
+
   // ── Finale ───────────────────────────────────────────────────────────────
   function finale() {
     if (!state.finishedAt) {
@@ -733,9 +783,10 @@ function boot() {
           state.ornaments.push(o.id);
           world.collectOrnament(o.id);
           sfx.pickup();
-          toast(`${emo('sparkles')} Ornament found! (${state.ornaments.length}/${map.ornaments.length})`, 2000);
           save();
           updateHud();
+          if (state.ornaments.length >= map.ornaments.length) celebrateOrnaments();
+          else toast(`${emo('sparkles')} Ornament found! (${state.ornaments.length}/${map.ornaments.length})`, 2000);
         }
       }
       nearby = findNearby();
@@ -774,7 +825,7 @@ function boot() {
   requestAnimationFrame(frame);
 
   // Expose a tiny debug hook for grown-ups / testing.
-  window.__npm = { state, play: (id) => startMinigame(id), applyStage: (s) => (replaceState(applyStage({ ...state }, s)), location.reload()) };
+  window.__npm = { state, map, play: (id) => startMinigame(id), applyStage: (s) => (replaceState(applyStage({ ...state }, s)), location.reload()) };
 }
 
 function fmt(s) {

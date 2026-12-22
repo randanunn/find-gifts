@@ -28,7 +28,7 @@ export function renderGrownups() {
   root.querySelector('.jump').onclick = () => {
     const st = root.querySelector('.jump-stage').value;
     replaceState(applyStage({ ...state }, st));
-    location.href = location.pathname;
+    window.open(location.pathname, '_blank'); // game in a new tab; this guide stays open
   };
   root.querySelector('.play').onclick = () => (location.href = location.pathname);
 }
@@ -77,6 +77,7 @@ function guide() {
         <li><b>Frozen Lake:</b> a 9×13 grid of identical ice. Only the path on the map is safe. Falling in just sends them back to the shore.</li>
         <li><b>Chess Lodge:</b> <b>${kidName('beck')}</b> jumps into the middle of a chess game as White, way ahead (queen, 2 rooks, bishop, knight vs. rook and knight), and has to checkmate the Snow King, who plays weak but real moves. Take-back and Hint buttons help, and the game saves as he goes. The scroll points to a <b>shoe by the front door</b> → word jumble → Gate 3 <code>${ANSWERS.g3}</code>.</li>
         <li><b>Maze C:</b> <b>${kidName('gwen')}'s Elf Workshop</b>: sort the elves' mess into bins while keeping Baby Twinkle happy for 70 seconds. Her note points to the <b>mirror</b>.</li>
+        <li><b>Bonus:</b> if they find every glowing ornament, fireworks go off and they get a secret phrase to come say to you: <code>${CONFIG.ornamentBonus.phrase}</code>. The game doesn't mention a reward. Change the phrase in <code>src/config.js</code>.</li>
         <li><b>The Vault:</b> the mirror note says to order the Star Keys youngest → oldest: ${['paint', 'soccer', 'chess', 'workshop'].map((g) => `${kidName(STAR_KEYS[g].kid)} <b>${STAR_KEYS[g].letter}</b>`).join(', ')} → <code>${ANSWERS.vault}</code>. Walk in and open the Great Gift!</li>
       </ol>
     </section>
@@ -97,7 +98,7 @@ function guide() {
       <h2>Testing tools</h2>
       <div class="row">
         <select class="jump-stage">${STAGE_ORDER.map((s) => `<option value="${s}">${s}</option>`).join('')}</select>
-        <button class="btn small jump">Jump to this stage</button>
+        <button class="btn small jump">Jump to this stage (opens a new tab)</button>
         <button class="btn small ghost reset">Erase saved progress</button>
       </div>
       <p class="muted">Jumping skips everything before that stage. <b>Erase progress before the kids play!</b></p>
