@@ -4,14 +4,20 @@ import { sfx } from '../audio.js';
 import { emo, emojiImage } from '../emoji.js';
 
 const GOALS_NEEDED = 5;
-// Frosty is no pushover: he always stops a hot streak, and Prescott has to
-// miss (save / over / wide) at least this many times before the winning goal.
+
+// ── The rules (simple + consistent) ─────────────────────────────────────────
+// AIM:   a dotted line + ✕ shows exactly where the ball will cross the goal line.
+//        ✕ inside the posts = on target. ✕ outside = wide.
+// POWER: below SOFT_POWER it dribbles and Frosty just picks it up.
+//        above OVER_POWER it always sails over the bar. In between = on target.
+// SAVES: Frosty dives toward the ball and can reach REACH px from where he was
+//        standing when you kicked. Inside his reach = saved, outside = GOAL.
+// EXTRA: he always stops a 4th goal in a row, and he stops the winning goal
+//        until Prescott has missed at least MIN_MISSES times (so 7+ kicks).
+const SOFT_POWER = 0.3;
+const OVER_POWER = 0.9;
 const MAX_STREAK = 3;
 const MIN_MISSES = 2;
-// Kick strength (0..1): below SOFT is always saved; below MEDIUM Frosty always
-// dives the right way. Above 0.857 the ball flies over the bar.
-const SOFT_POWER = 0.4;
-const MEDIUM_POWER = 0.55;
 
 export function mount(root, { onWin, kidName, fails = 0 }) {
   root.innerHTML = `
@@ -19,7 +25,8 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       <h2>${emo('soccer')} ${kidName}'s Snow Soccer</h2>
       <p>Score <b>${GOALS_NEEDED} goals</b> past Frosty the Snowman goalie!
       Press <kbd>SPACE</kbd> (or click) to lock your <b>aim</b>, then again to lock your <b>power</b>.
-      Tip: aim for the corners and kick it hard, but not SO hard that it flies over!</p>
+      The <b>✕</b> shows where the ball will go. Kick it <b>away from Frosty</b>, hard enough that he can't grab it,
+      but not all the way to the top or it'll fly over!</p>
     </div>
     <div class="soccer-wrap"><canvas width="760" height="470"></canvas>
       <div class="soccer-score"></div></div>`;
@@ -29,6 +36,9 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
 
   const GOAL = { l: 230, r: 530, top: 95, line: 215 };
   const BALL0 = { x: 380, y: 420 };
+  const DIST = BALL0.y - GOAL.line;
+  const AIM_MAX = Math.atan(175 / DIST); // sweep reaches a little past each post
+  const POST_IN = 6; // ball must cross at least this far inside a post
   let goals = 0,
     shots = 0,
     misses = 0,
@@ -39,9 +49,9 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     power = 0,
     lockedAim = 0,
     lockedPower = 0;
-  let ball = { ...BALL0, s: 1 };
+  let ball = { ...BALL0, s: 1, a: 1 };
   let flight = null;
-  let keeper = { x: 380, dir: 1, dive: 0, diveDir: 0 };
+  let keeper = { x: 380, dir: 1, dive: 0, diveDir: 0, from: 380, to: 380 };
   let resultText = '',
     resultT = 0;
   let alive = true;
@@ -50,10 +60,13 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
   const imgs = {};
   ['penguin', 'santa', 'elf', 'deer', 'snowman'].forEach((n) => emojiImage(n).then((i) => (imgs[n] = i)));
 
-  const diff = () => Math.min(misses, 8) + fails * 2;
-  const keeperSpeed = () => Math.max(50, 120 - diff() * 8);
-  const diveSpeed = () => Math.max(90, 230 - diff() * 18);
-  const reach = () => Math.max(26, 44 - diff() * 2);
+  // Gentle easing: every miss makes Frosty a touch slower and shorter-armed.
+  const ease = () => Math.min(misses, 6) + fails * 2;
+  const reach = () => Math.max(45, 80 - ease() * 6);
+  const patrolSpeed = () => Math.max(40, 85 - ease() * 6);
+
+  const targetX = (a) => BALL0.x + Math.tan(a) * DIST;
+  const inside = (x) => x >= GOAL.l + POST_IN && x <= GOAL.r - POST_IN;
 
   function act() {
     if (phase === 'aim') {
@@ -71,38 +84,41 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     phase = 'flying';
     shots++;
     sfx.kick();
-    const dist = BALL0.y - GOAL.line;
-    const tx = BALL0.x + Math.tan(lockedAim) * dist;
-    const height = lockedPower * 150; // px above the goal line; bar is at 120
-    const dur = 1.05 - lockedPower * 0.55;
-    const onTarget = height <= 120 && tx >= GOAL.l + 8 && tx <= GOAL.r - 8;
-    const soft = lockedPower < SOFT_POWER; // slow rollers are always saved
-    const mustSave =
-      onTarget &&
-      (soft ||
-        streak >= MAX_STREAK ||
-        (misses < MIN_MISSES && (goals + 1 >= GOALS_NEEDED || Math.random() < 0.3)));
-    flight = { tx, height, dur, t: 0, mustSave, soft };
-    // keeper guesses: mostly toward the ball, sometimes the wrong way
-    // medium-power shots give Frosty time to read them, so he always dives the right way
-    const guessRight = mustSave || lockedPower < MEDIUM_POWER || Math.random() < Math.max(0.25, 0.6 - diff() * 0.05);
-    keeper.diveDir = guessRight ? Math.sign(tx - keeper.x) || 1 : -(Math.sign(tx - keeper.x) || 1);
-    keeper.target = guessRight ? tx : keeper.x + keeper.diveDir * 80;
-    // a "must save" dive is fast enough to get there in time
-    keeper.speed = mustSave ? Math.max(diveSpeed(), (Math.abs(tx - keeper.x) / Math.max(0.15, dur - 0.12)) * 1.15) : diveSpeed();
+    const tx = targetX(lockedAim);
+    const p = lockedPower;
+    let outcome;
+    if (!inside(tx)) outcome = 'wide';
+    else if (p > OVER_POWER) outcome = 'over';
+    else if (p < SOFT_POWER) outcome = 'soft';
+    else if (Math.abs(tx - keeper.x) <= reach()) outcome = 'saved';
+    else if (streak >= MAX_STREAK || (goals + 1 >= GOALS_NEEDED && misses < MIN_MISSES)) outcome = 'super';
+    else outcome = 'goal';
+
+    // Height the ball crosses the line at (px above it; crossbar is 120 up).
+    const height = outcome === 'over' ? 175 : outcome === 'soft' ? 0 : 15 + ((p - SOFT_POWER) / (OVER_POWER - SOFT_POWER)) * 95;
+    const dur = outcome === 'soft' ? 1.4 : 1.05 - p * 0.5;
+    flight = { tx, height, dur, t: 0, outcome };
+
+    // Frosty always dives toward the ball. Normal dives stop at his reach.
+    keeper.from = keeper.x;
+    const dx = tx - keeper.x;
+    const caught = outcome === 'saved' || outcome === 'super' || outcome === 'soft';
+    keeper.to = caught ? tx : keeper.x + Math.sign(dx || 1) * Math.min(Math.abs(dx), reach());
+    keeper.diveDir = outcome === 'soft' ? 0 : Math.sign(dx || 1);
+    keeper.diveStart = outcome === 'soft' ? 0.5 : 0.08;
   }
 
   function finish() {
-    const f = flight;
-    const over = f.height > 120;
-    const wide = f.tx < GOAL.l + 8 || f.tx > GOAL.r - 8;
-    const saved = !over && !wide && (f.mustSave || Math.abs(keeper.x - f.tx) < reach() + (keeper.dive > 0.5 ? 22 : 0));
-    if (over) resultText = 'Over the bar! Not so hard!';
-    else if (wide) resultText = 'Wide! Aim a little more inside.';
-    else if (saved && f.soft) resultText = 'Too soft! Frosty scooped it up.';
-    else if (saved) resultText = 'SAVED by Frosty!';
-    else resultText = 'GOOOOAL!';
-    if (!over && !wide && !saved) {
+    const o = flight.outcome;
+    resultText = {
+      goal: 'GOOOOAL!',
+      saved: 'SAVED by Frosty!',
+      super: 'WHAT A SAVE by Frosty!',
+      soft: 'Too soft! Frosty scooped it up.',
+      over: 'Over the bar! A little softer.',
+      wide: 'Wide! Keep the ✕ inside the posts.',
+    }[o];
+    if (o === 'goal') {
       goals++;
       streak++;
       sfx.cheer();
@@ -123,7 +139,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
   function reset() {
     phase = 'aim';
     t = 0;
-    ball = { ...BALL0, s: 1 };
+    ball = { ...BALL0, s: 1, a: 1 };
     flight = null;
     keeper.dive = 0;
     keeper.diveDir = 0;
@@ -137,6 +153,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
   const onKey = (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
+      if (e.repeat) return; // holding the key down shouldn't fire a surprise kick
       act();
     }
   };
@@ -150,30 +167,33 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     last = now;
     t += dt;
 
-    // keeper patrols
+    // keeper patrols side to side while you line up
     if (phase === 'aim' || phase === 'power') {
-      keeper.x += keeper.dir * keeperSpeed() * dt;
-      if (keeper.x > GOAL.r - 50) keeper.dir = -1;
-      if (keeper.x < GOAL.l + 50) keeper.dir = 1;
+      keeper.x += keeper.dir * patrolSpeed() * dt;
+      if (keeper.x > GOAL.r - 55) keeper.dir = -1;
+      if (keeper.x < GOAL.l + 55) keeper.dir = 1;
     }
-    if (phase === 'aim') aim = Math.sin(t * 3.4) * 0.62; // sweep speed (faster = harder to time)
+    if (phase === 'aim') aim = Math.sin(t * 3.4) * AIM_MAX;
     if (phase === 'power') power = (1 - Math.cos(t * 2.6)) / 2;
     if (phase === 'flying') {
       const f = flight;
       f.t += dt;
       const k = Math.min(1, f.t / f.dur);
       ball.x = BALL0.x + (f.tx - BALL0.x) * k;
-      ball.y = BALL0.y + (GOAL.line - f.height - BALL0.y) * k - Math.sin(k * Math.PI) * f.height * 0.25;
+      ball.y = BALL0.y + (GOAL.line - f.height - BALL0.y) * k - Math.sin(k * Math.PI) * f.height * 0.15;
       ball.s = 1 - 0.45 * k;
-      if (f.t > 0.12) {
-        const dx = keeper.target - keeper.x;
-        keeper.x += Math.sign(dx) * Math.min(Math.abs(dx), keeper.speed * dt);
-        keeper.dive = Math.min(1, keeper.dive + dt * 4);
-      }
+      // Frosty's dive: lands exactly at keeper.to when the ball arrives
+      const dk = Math.max(0, Math.min(1, (f.t - f.dur * keeper.diveStart) / (f.dur * (1 - keeper.diveStart))));
+      keeper.x = keeper.from + (keeper.to - keeper.from) * (1 - Math.pow(1 - dk, 2));
+      keeper.dive = keeper.diveDir ? dk : 0;
       if (k >= 1) finish();
     }
     if (phase === 'result') {
       resultT += dt;
+      if (flight?.outcome === 'over') {
+        ball.y -= dt * 160; // sails off over the crossbar
+        ball.a = Math.max(0, 1 - resultT * 1.5);
+      }
       if (resultT > 1.6 && !won) reset();
     }
     draw();
@@ -250,24 +270,29 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     g.stroke();
     g.setLineDash([]);
 
-    // aim arrow
+    // aim guide: dotted line all the way to the goal, ✕ where the ball will cross
     if (phase === 'aim' || phase === 'power') {
       const a = phase === 'aim' ? aim : lockedAim;
+      const tx = targetX(a);
+      const ok = inside(tx);
       g.save();
-      g.translate(BALL0.x, BALL0.y);
-      g.rotate(a);
-      g.strokeStyle = phase === 'aim' ? '#ffd23c' : '#e0a800';
-      g.fillStyle = g.strokeStyle;
-      g.lineWidth = 6;
+      g.strokeStyle = phase === 'aim' ? 'rgba(255,210,60,0.95)' : 'rgba(224,168,0,0.95)';
+      g.lineWidth = 4;
+      g.setLineDash([10, 9]);
       g.beginPath();
-      g.moveTo(0, -20);
-      g.lineTo(0, -110);
+      g.moveTo(BALL0.x, BALL0.y - 18);
+      g.lineTo(tx, GOAL.line);
       g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = 6;
+      g.strokeStyle = ok ? '#1b2a4a' : '#e0283c';
+      const s = 11;
       g.beginPath();
-      g.moveTo(-12, -105);
-      g.lineTo(0, -128);
-      g.lineTo(12, -105);
-      g.fill();
+      g.moveTo(tx - s, GOAL.line - s);
+      g.lineTo(tx + s, GOAL.line + s);
+      g.moveTo(tx + s, GOAL.line - s);
+      g.lineTo(tx - s, GOAL.line + s);
+      g.stroke();
       g.restore();
     }
     // power bar
@@ -293,7 +318,9 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       g.fillText('POWER', x - 8, y + h + 20);
     }
     // ball
+    g.globalAlpha = ball.a ?? 1;
     drawBall(ball.x, ball.y, 16 * ball.s);
+    g.globalAlpha = 1;
 
     // prompt / result
     g.textAlign = 'center';
