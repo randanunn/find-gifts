@@ -2,7 +2,7 @@ import './style.css';
 import { CONFIG } from './config.js';
 import { state, save, resetState, addJournal, startStage, replaceState, KEY } from './state.js';
 import { buildMap, CELL, T } from './world/map.js';
-import { World, cellCenter } from './world/scene.js';
+import { World, cellCenter, QUALITY } from './world/scene.js';
 import { Player } from './world/player.js';
 import { Minimap } from './ui/minimap.js';
 import { openPanel, closePanel, panelOpen, toast, shake, confetti, fireworks, $, h } from './ui/ui.js';
@@ -38,7 +38,15 @@ function boot() {
 
   const map = buildMap();
   const app = document.getElementById('app');
-  const world = new World(map, app);
+  // Graphics level: remembered per computer; starts on Pretty and steps down
+  // automatically if this computer can't keep up.
+  const GFX_KEY = 'north-pole-maze-gfx';
+  const params = new URLSearchParams(location.search);
+  let gfx = params.get('gfx') || localStorage.getItem(GFX_KEY) || 'high';
+  const world = new World(map, app, gfx);
+  gfx = world.quality;
+  const gpu = world.gpuInfo();
+  console.info('[graphics]', gfx, gpu.name);
   const gateAt = new Map(map.gates.map((g) => [`${g.x},${g.y}`, g]));
   const isSolid = (x, y) => {
     const t = map.get(x, y);
@@ -652,7 +660,68 @@ function boot() {
         <tr><td>Click &amp; drag</td><td>Look around</td></tr>
       </table>
       <p>The <b>map</b> (top right) fills in as you explore. <span class="legend y"></span> challenge &nbsp; <span class="legend r"></span> locked gate &nbsp; <span class="legend g"></span> done &nbsp; <span class="legend p"></span> ornament</p>
+      <div class="gfx-row"><b>Graphics:</b> ${Object.entries(QUALITY)
+        .map(([k, q]) => `<button class="btn small ${k === gfx ? '' : 'ghost'}" data-gfx="${k}">${q.label}</button>`)
+        .join('')}</div>
+      <p class="muted">Choppy or laggy? Pick <b>Fast</b> or <b>Fastest</b>.</p>
       <p class="muted">Your progress saves automatically. You can close the browser and come back.</p>`,
+      { cls: 'small' }
+    );
+    document.querySelectorAll('[data-gfx]').forEach((b) =>
+      b.addEventListener('click', () => {
+        setGfx(b.dataset.gfx, true);
+        document.querySelectorAll('[data-gfx]').forEach((x) => x.classList.toggle('ghost', x.dataset.gfx !== gfx));
+      })
+    );
+  }
+
+  // ── Graphics level ───────────────────────────────────────────────────────
+  function setGfx(level, manual = false) {
+    gfx = level;
+    world.setQuality(level);
+    localStorage.setItem(GFX_KEY, level);
+    if (manual) localStorage.setItem(GFX_KEY + '-manual', '1');
+  }
+  const gfxManual = () => localStorage.getItem(GFX_KEY + '-manual') === '1';
+
+  // Watch the frame rate while playing; if this computer is struggling, step
+  // down a graphics level (Pretty → Fast → Fastest) and remember it.
+  const perf = { frames: 0, time: 0, bad: 0, warm: 0 };
+  function watchPerformance(rawDt) {
+    if (gfxManual() || gfx === 'lowest' || document.hidden) return;
+    if (rawDt > 0.5) return; // tab was in the background / paused
+    perf.warm += rawDt;
+    if (perf.warm < 3) return; // let things settle after loading
+    perf.frames++;
+    perf.time += rawDt;
+    if (perf.time < 2.5) return;
+    const fps = perf.frames / perf.time;
+    perf.frames = perf.time = 0;
+    perf.bad = fps < 40 ? perf.bad + 1 : 0;
+    if (perf.bad >= 2) {
+      perf.bad = 0;
+      perf.warm = 0;
+      const next = gfx === 'high' ? 'low' : 'lowest';
+      setGfx(next);
+      toast(`${emo('sparkles')} Switched to <b>${QUALITY[next].label}</b> graphics so the game runs smoother.`, 4000);
+    }
+  }
+
+  function softwareWarning() {
+    if (!gpu.software || state.seen.swWarn) return;
+    state.seen.swWarn = true;
+    save();
+    if (!gfxManual()) setGfx('lowest');
+    openPanel(
+      `<h2>${emo('bulb')} This browser is running slow mode</h2>
+      <p>The browser is drawing the game <b>without the computer's graphics chip</b>, so it will be laggy. A grown-up can fix it in about a minute:</p>
+      <ol>
+        <li>Open <b>Settings</b> in Chrome or Edge.</li>
+        <li>Go to <b>System</b> (Edge: <b>System and performance</b>).</li>
+        <li>Turn ON <b>"Use graphics acceleration when available"</b>.</li>
+        <li>Click <b>Relaunch</b>, then come back here. Your progress is saved!</li>
+      </ol>
+      <p class="muted">Until then I switched to the Fastest graphics. (Graphics reported: ${gpu.name})</p>`,
       { cls: 'small' }
     );
   }
@@ -815,6 +884,7 @@ function boot() {
     player.enabled = true;
     updateHud();
     startStage('elf');
+    setTimeout(softwareWarning, 800);
     if (!state.talkedToElf) toast(`${emo('elf')} Walk up to <b>Jingle the Elf</b> and press <kbd>Space</kbd>`, 6000);
   }
   title.querySelector('.go-continue')?.addEventListener('click', () => begin(false));
@@ -831,8 +901,10 @@ function boot() {
     revealT = 0,
     hintT = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
+    const dt = Math.min(0.05, rawDt);
     last = now;
+    if (mode === 'play') watchPerformance(rawDt);
     const playing = mode === 'play' && !panelOpen();
     player.enabled = playing;
     player.update(dt);

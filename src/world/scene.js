@@ -19,16 +19,27 @@ import { kidName } from '../puzzles.js';
 export const cellCenter = (x, y) => new THREE.Vector3(x * CELL + CELL / 2, 0, y * CELL + CELL / 2);
 
 const FOG_NORMAL = { color: new THREE.Color('#1c2c55'), near: 7, far: 42 };
+
+// Graphics levels. Lower = fewer pixels + less snow, for slower computers.
+export const QUALITY = {
+  high: { label: 'Pretty', pixelRatio: 1.5, snow: 1400 },
+  low: { label: 'Fast', pixelRatio: 1, snow: 600 },
+  lowest: { label: 'Fastest', pixelRatio: 0.65, snow: 250 },
+};
 const FOG_LAKE = { color: new THREE.Color('#8ea7c9'), near: 3, far: 20 };
 
 export class World {
-  constructor(map, container) {
+  constructor(map, container, quality = 'high') {
     this.map = map;
     this.clock = 0;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.quality = QUALITY[quality] ? quality : 'high';
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: this.quality === 'high' && window.devicePixelRatio < 1.5,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(this.renderer.domElement);
+    this.applyPixelRatio();
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(FOG_NORMAL.color.clone(), FOG_NORMAL.near, FOG_NORMAL.far);
@@ -54,6 +65,38 @@ export class World {
     this.buildVault();
     this.buildOrnaments();
     this.buildSnow();
+  }
+
+  applyPixelRatio() {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[this.quality].pixelRatio));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  setQuality(level) {
+    if (!QUALITY[level]) return;
+    this.quality = level;
+    this.applyPixelRatio();
+    this.snowCount = QUALITY[level].snow;
+    this.snow?.geometry.setDrawRange(0, this.snowCount);
+  }
+
+  /** Graphics chip name, and whether the browser is drawing in software (very slow). */
+  gpuInfo() {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    return { name, software: /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(name) };
+  }
+
+  /** Cheap glowing halo (stands in for an expensive point light). */
+  halo(color, size, x, y, z) {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: dotTexture(), color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    s.scale.set(size, size, 1);
+    s.position.set(x, y, z);
+    this.scene.add(s);
+    return s;
   }
 
   resize() {
@@ -336,9 +379,7 @@ export class World {
       const label = makeLabel(meta[s.id].title, { emoji: meta[s.id].emoji, bg: 'rgba(20,70,40,0.94)', scale: 1.1 });
       label.position.set(c.x, 2.85, c.z); // below hedge tops
       this.scene.add(label);
-      const glow = new THREE.PointLight(0xffd27a, 10, 8, 1.5);
-      glow.position.set(c.x, 2.6, c.z);
-      this.scene.add(glow);
+      const glow = this.halo(0xffd27a, 4.5, c.x, 1.4, c.z);
       this.stationObjs[s.id] = { group, label, glow, title: meta[s.id].title };
     }
   }
@@ -542,9 +583,7 @@ export class World {
       tree.add(box);
     }
     this.scene.add(tree);
-    const tl = new THREE.PointLight(0xffd59a, 16, 12, 1.4);
-    tl.position.set(c.x, 2.5, c.z + 1.5);
-    this.scene.add(tl);
+    this.halo(0xffd59a, 6, c.x, 1.6, c.z);
 
     // Jingle the elf
     const e = cellCenter(this.map.elf.x, this.map.elf.y);
@@ -630,9 +669,7 @@ export class World {
     r2.position.y = 0.9;
     g.add(box, r1, r2, lid);
     this.scene.add(g);
-    const light = new THREE.PointLight(0xffd27a, 20, 14, 1.3);
-    light.position.set(c.x, 3.5, c.z);
-    this.scene.add(light);
+    this.halo(0xffd27a, 7, c.x, 1.8, c.z);
     this.vault = { group: g, lid, opening: 0 };
     const label = makeLabel(['The Great Gift', 'of the North Pole'], { emoji: 'gift' });
     label.position.set(c.x + 1.8, 2.7, c.z); // in front of the present, below hedge tops
@@ -694,6 +731,8 @@ export class World {
       new THREE.PointsMaterial({ size: 0.11, map: dotTexture(), transparent: true, depthWrite: false, color: 0xffffff, opacity: 0.9 })
     );
     this.snow.frustumCulled = false;
+    this.snowCount = QUALITY[this.quality].snow;
+    g.setDrawRange(0, this.snowCount);
     this.scene.add(this.snow);
   }
 
@@ -706,7 +745,7 @@ export class World {
     const p = this.snow.geometry.attributes.position;
     const arr = p.array;
     const lakeBoost = 1 + this.lakeBlend * 1.5;
-    for (let i = 0; i < this.snowVel.length; i++) {
+    for (let i = 0; i < this.snowCount; i++) {
       let x = arr[i * 3],
         y = arr[i * 3 + 1],
         z = arr[i * 3 + 2];
@@ -763,7 +802,7 @@ export class World {
     }
 
     for (const o of Object.values(this.stationObjs)) {
-      o.glow.intensity = o.done ? 4 : 9 + Math.sin(t * 3) * 3;
+      o.glow.material.opacity = o.done ? 0.2 : 0.45 + Math.sin(t * 3) * 0.12;
     }
 
     for (const g of Object.values(this.ornamentObjs)) {
