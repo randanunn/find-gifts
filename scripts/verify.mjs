@@ -1,6 +1,6 @@
 // Sanity checks for puzzle content. Run: npm run verify
 import { Chess } from 'chess.js';
-import { PUZZLES, parseFEN, mateIn1, mateIn2Solutions, sqName, legalMoves } from '../src/games/chessLogic.js';
+import { GAME_START, parseFEN, legalMoves, makeMove, epAfter, isMate, isStalemate, sqName, toFEN, snowKingMove, hintMove } from '../src/games/chessLogic.js';
 import { JUMBLE, LAKE, ANSWERS, TREE_MATH, FRIDGE_MESSAGE, ALPHABET, STAR_KEYS } from '../src/puzzles.js';
 
 let fail = 0;
@@ -9,41 +9,52 @@ const ok = (cond, msg) => {
   if (!cond) fail++;
 };
 
-// Chess: compare our engine with chess.js
-for (const p of PUZZLES) {
-  const { board } = parseFEN(p.fen);
-  const fen = p.fen + ' - - 0 1';
-  const cj = new Chess(fen);
-  const ours = legalMoves(board, 'w').length;
-  ok(ours === cj.moves().length, `${p.title}: legal move count ${ours} matches chess.js ${cj.moves().length}`);
-  if (p.mateIn === 1) {
-    const sols = mateIn1(board, 'w').map((m) => sqName(m.from) + sqName(m.to));
-    const cjSols = cj.moves({ verbose: true }).filter((m) => {
-      const c = new Chess(fen);
-      c.move(m);
-      return c.isCheckmate();
-    }).map((m) => m.from + m.to);
-    ok(sols.length >= 1 && sols.sort().join() === cjSols.sort().join(), `${p.title}: mate-in-1 solutions ${sols} (chess.js: ${cjSols})`);
-  } else {
-    const sols = mateIn2Solutions(board, 'w').map((m) => sqName(m.from) + sqName(m.to));
-    ok(sols.length >= 1, `${p.title}: mate-in-2 first moves: ${sols.join(', ')}`);
-    ok(mateIn1(board, 'w').length === 0, `${p.title}: no mate in 1 shortcut`);
-    // cross-check each claimed solution with chess.js
-    for (const s of sols) {
-      const c = new Chess(fen);
-      c.move({ from: s.slice(0, 2), to: s.slice(2, 4) });
-      const allMate = c.moves({ verbose: true }).every((r) => {
-        const c2 = new Chess(c.fen());
-        c2.move(r);
-        return c2.moves({ verbose: true }).some((m2) => {
-          const c3 = new Chess(c2.fen());
-          c3.move(m2);
-          return c3.isCheckmate();
-        });
-      });
-      ok(allMate && c.moves().length > 0, `  chess.js confirms ${s} forces mate in 2`);
+// Chess engine vs chess.js: random games from the start position, comparing
+// the full legal-move list (incl. en passant & promotion) every ply.
+{
+  let mismatches = 0, plies = 0, mates = 0, stales = 0;
+  for (let g = 0; g < 150; g++) {
+    let { board, ep } = parseFEN(GAME_START);
+    let turn = 'w';
+    for (let ply = 0; ply < 160; ply++) {
+      const cj = new Chess(toFEN(board, turn, ep));
+      const ours = legalMoves(board, turn, ep).map((m) => sqName(m.from) + sqName(m.to)).sort();
+      const theirs = [...new Set(cj.moves({ verbose: true }).map((m) => m.from + m.to))].sort();
+      plies++;
+      if (ours.join() !== theirs.join()) {
+        mismatches++;
+        if (mismatches < 4) console.log('  mismatch at', toFEN(board, turn, ep), ours.length, theirs.length);
+      }
+      if (isMate(board, turn, ep) !== cj.isCheckmate()) mismatches++;
+      if (isStalemate(board, turn, ep) !== cj.isStalemate()) mismatches++;
+      if (cj.isCheckmate()) { mates++; break; }
+      if (cj.isStalemate() || !ours.length) { stales++; break; }
+      const moves = legalMoves(board, turn, ep);
+      const m = moves[Math.floor(Math.random() * moves.length)];
+      board = makeMove(board, m);
+      ep = epAfter(m);
+      turn = turn === 'w' ? 'b' : 'w';
     }
   }
+  ok(mismatches === 0, `chess engine matches chess.js over ${plies} random positions (${mates} mates, ${stales} stalemates seen)`);
+}
+
+// Can a kid who just follows the Hint button beat the Snow King?
+{
+  let wins = 0, total = 40, moveCounts = [];
+  for (let g = 0; g < total; g++) {
+    let { board, ep } = parseFEN(GAME_START);
+    for (let mv = 1; mv <= 80; mv++) {
+      const m = hintMove(board, ep);
+      board = makeMove(board, m); ep = epAfter(m);
+      if (isMate(board, 'b', ep)) { wins++; moveCounts.push(mv); break; }
+      if (isStalemate(board, 'b', ep)) break;
+      const r = snowKingMove(board, ep, 0.5);
+      board = makeMove(board, r); ep = epAfter(r);
+    }
+  }
+  moveCounts.sort((a, b) => a - b);
+  ok(wins >= total * 0.9, `following hints beats the Snow King in ${wins}/${total} games (median ${moveCounts[moveCounts.length >> 1]} moves)`);
 }
 
 // Jumble

@@ -3,7 +3,6 @@
 import { CONFIG } from './config.js';
 import { emo } from './emoji.js';
 import { ALPHABET, FRIDGE_MESSAGE, TREE_MATH, JUMBLE, LAKE, MIRROR_MESSAGE, ANSWERS, STAR_KEYS, kidName } from './puzzles.js';
-import { PUZZLES } from './games/chessLogic.js';
 import { STAGE_ORDER, applyStage } from './progress.js';
 import { state, replaceState, resetState } from './state.js';
 
@@ -76,7 +75,7 @@ function guide() {
         <li><b>Maze A:</b> find <b>${kidName('coco')}'s Art Studio</b> (paint-by-number). The finished picture is a Christmas tree with presents, so they look <b>under the tree</b> → Santa's Sack Math → Gate 2 <code>${ANSWERS.g2}</code>.</li>
         <li><b>Maze B:</b> <b>${kidName('prescott')}'s Snow Soccer</b> (score 5 penalty kicks). Frosty's note points to the <b>bathtub</b>, where the <b>Frozen Lake map</b> is.</li>
         <li><b>Frozen Lake:</b> a 9×13 grid of identical ice. Only the path on the map is safe. Falling in just sends them back to the shore.</li>
-        <li><b>Chess Lodge:</b> <b>${kidName('beck')}</b> solves 3 checkmate puzzles (two mate-in-1, one mate-in-2; any real mate is accepted). The scroll points to a <b>shoe by the front door</b> → word jumble → Gate 3 <code>${ANSWERS.g3}</code>.</li>
+        <li><b>Chess Lodge:</b> <b>${kidName('beck')}</b> jumps into the middle of a chess game as White, way ahead (queen, 2 rooks, bishop, knight vs. rook and knight), and has to checkmate the Snow King, who plays weak but real moves. Take-back and Hint buttons help, and the game saves as he goes. The scroll points to a <b>shoe by the front door</b> → word jumble → Gate 3 <code>${ANSWERS.g3}</code>.</li>
         <li><b>Maze C:</b> <b>${kidName('gwen')}'s Elf Workshop</b>: sort the elves' mess into bins while keeping Baby Twinkle happy for 70 seconds. Her note points to the <b>mirror</b>.</li>
         <li><b>The Vault:</b> the mirror note says to order the Star Keys youngest → oldest: ${['paint', 'soccer', 'chess', 'workshop'].map((g) => `${kidName(STAR_KEYS[g].kid)} <b>${STAR_KEYS[g].letter}</b>`).join(', ')} → <code>${ANSWERS.vault}</code>. Walk in and open the Great Gift!</li>
       </ol>
@@ -90,7 +89,7 @@ function guide() {
         <li><b>Master code:</b> <code>${CONFIG.masterCode}</code> opens any gate. In mini-games, click <i>Grown-up skip</i> and type it.</li>
         <li>The Elf Workshop and Snow Soccer get <b>easier automatically</b> each time they lose.</li>
         <li>Progress saves automatically in this browser. Refreshing or closing is fine.</li>
-        <li>Chess answers: ${PUZZLES.map((p, i) => `#${i + 1} ${['Ra8#', 'Nf7# (smothered mate)', 'Rb7 (or Ra7), then mate on the 8th rank'][i]}`).join(' · ')}</li>
+        <li>Chess: just pressing <b>Hint</b> every move wins in about 10 moves. If he stalemates the Snow King, <b>Take back</b> fixes it.</li>
       </ul>
     </section>
 

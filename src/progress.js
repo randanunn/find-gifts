@@ -29,7 +29,7 @@ export function objective() {
     g2: `${k('coco')}'s painting is a clue! Find the GATE 2 code in your real house.`,
     soccer: `Find ${k('prescott')}'s Snow Soccer field.`,
     lake: 'Find the map of the Frozen Lake in your real house, then cross the ice!',
-    chess: `Solve the puzzles at ${k('beck')}'s Chess Lodge.`,
+    chess: `Beat the Snow King at ${k('beck')}'s Chess Lodge.`,
     g3: 'Find the GATE 3 code hidden in your real house (read the scroll!).',
     workshop: `Find ${k('gwen')}'s Elf Workshop in this maze.`,
     vault: 'Find the backwards note in your real house and open THE VAULT!',

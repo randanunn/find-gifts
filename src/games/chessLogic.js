@@ -1,20 +1,43 @@
-// Minimal chess rules for checkmate puzzles (no castling / en passant needed).
+// Small chess engine for Beck's Chess Lodge.
 // Board: 64-length array, index = row*8 + col, row 0 = rank 8 (top of board).
 // Pieces: 'KQRBNP' white, 'kqrbnp' black, null = empty.
+// Supports everything except castling (neither side can castle in our game).
+// `ep` = en-passant target square index (or null).
 
 export const isWhite = (p) => p && p === p.toUpperCase();
 export const colorOf = (p) => (p ? (isWhite(p) ? 'w' : 'b') : null);
 export const sqName = (i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
 export const sqIndex = (name) => (8 - Number(name[1])) * 8 + 'abcdefgh'.indexOf(name[0]);
+export const opp = (c) => (c === 'w' ? 'b' : 'w');
+export const VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 
 export function parseFEN(fen) {
-  const [placement, turn] = fen.split(' ');
+  const [placement, turn = 'w', , epStr = '-'] = fen.split(' ');
   const board = [];
   for (const ch of placement.replace(/\//g, '')) {
     if (/\d/.test(ch)) for (let i = 0; i < Number(ch); i++) board.push(null);
     else board.push(ch);
   }
-  return { board, turn: turn || 'w' };
+  return { board, turn, ep: epStr === '-' ? null : sqIndex(epStr) };
+}
+
+export function toFEN(board, turn, ep) {
+  let s = '';
+  for (let r = 0; r < 8; r++) {
+    let empty = 0;
+    for (let c = 0; c < 8; c++) {
+      const p = board[r * 8 + c];
+      if (!p) empty++;
+      else {
+        if (empty) s += empty;
+        empty = 0;
+        s += p;
+      }
+    }
+    if (empty) s += empty;
+    if (r < 7) s += '/';
+  }
+  return `${s} ${turn} - ${ep === null || ep === undefined ? '-' : sqName(ep)} 0 1`;
 }
 
 const KN = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
@@ -23,7 +46,7 @@ const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 
-function pseudo(board, color) {
+function pseudo(board, color, ep) {
   const moves = [];
   for (let i = 0; i < 64; i++) {
     const p = board[i];
@@ -31,22 +54,24 @@ function pseudo(board, color) {
     const r = Math.floor(i / 8),
       c = i % 8;
     const t = p.toUpperCase();
-    const add = (rr, cc) => {
+    const add = (rr, cc, extra = {}) => {
       const j = rr * 8 + cc;
       const promo = t === 'P' && (rr === 0 || rr === 7) ? (color === 'w' ? 'Q' : 'q') : null;
-      moves.push({ from: i, to: j, promo });
+      moves.push({ from: i, to: j, promo, ...extra });
     };
     if (t === 'P') {
       const d = color === 'w' ? -1 : 1;
       const start = color === 'w' ? 6 : 1;
       if (on(r + d, c) && !board[(r + d) * 8 + c]) {
         add(r + d, c);
-        if (r === start && !board[(r + 2 * d) * 8 + c]) add(r + 2 * d, c);
+        if (r === start && !board[(r + 2 * d) * 8 + c]) add(r + 2 * d, c, { double: true });
       }
       for (const dc of [-1, 1]) {
         if (!on(r + d, c + dc)) continue;
-        const q = board[(r + d) * 8 + c + dc];
+        const j = (r + d) * 8 + c + dc;
+        const q = board[j];
         if (q && colorOf(q) !== color) add(r + d, c + dc);
+        else if (j === ep) add(r + d, c + dc, { ep: true });
       }
     } else if (t === 'N' || t === 'K') {
       for (const [dr, dc] of t === 'N' ? KN : KG) {
@@ -114,58 +139,108 @@ export function makeMove(board, m) {
   const b = board.slice();
   b[m.to] = m.promo || b[m.from];
   b[m.from] = null;
+  if (m.ep) {
+    // the captured pawn sits beside the mover, on the mover's starting row
+    b[Math.floor(m.from / 8) * 8 + (m.to % 8)] = null;
+  }
   return b;
 }
 
-const opp = (c) => (c === 'w' ? 'b' : 'w');
+/** En-passant square created by move m (or null). */
+export const epAfter = (m) => (m.double ? (m.from + m.to) / 2 : null);
+
+/** What a move captures (piece letter or null), including en passant. */
+export function captured(board, m) {
+  if (m.ep) return board[Math.floor(m.from / 8) * 8 + (m.to % 8)];
+  return board[m.to];
+}
 
 export function inCheck(board, color) {
   const k = board.indexOf(color === 'w' ? 'K' : 'k');
   return k >= 0 && attacked(board, k, opp(color));
 }
 
-export function legalMoves(board, color) {
-  return pseudo(board, color).filter((m) => !inCheck(makeMove(board, m), color));
+export function legalMoves(board, color, ep = null) {
+  return pseudo(board, color, ep).filter((m) => !inCheck(makeMove(board, m), color));
 }
 
-export function isMate(board, color) {
-  return inCheck(board, color) && legalMoves(board, color).length === 0;
+export function isMate(board, color, ep = null) {
+  return inCheck(board, color) && legalMoves(board, color, ep).length === 0;
 }
 
-export function mateIn1(board, color) {
-  return legalMoves(board, color).filter((m) => isMate(makeMove(board, m), opp(color)));
+export function isStalemate(board, color, ep = null) {
+  return !inCheck(board, color) && legalMoves(board, color, ep).length === 0;
 }
 
-/** Does move m (by color) force checkmate within 2 moves? */
-export function forcesMateIn2(board, color, m) {
-  const after = makeMove(board, m);
-  if (isMate(after, opp(color))) return true;
-  const replies = legalMoves(after, opp(color));
-  if (!replies.length) return false; // stalemate
-  return replies.every((r) => mateIn1(makeMove(after, r), color).length > 0);
+export function mateIn1(board, color, ep = null) {
+  return legalMoves(board, color, ep).filter((m) => isMate(makeMove(board, m), opp(color), epAfter(m)));
 }
 
-export function mateIn2Solutions(board, color) {
-  return legalMoves(board, color).filter((m) => forcesMateIn2(board, color, m));
+export function material(board, color) {
+  let s = 0;
+  for (const p of board) if (p && colorOf(p) === color) s += VALUE[p.toUpperCase()];
+  return s;
 }
 
-export const PUZZLES = [
-  {
-    title: 'The Back-Row Blizzard',
-    text: 'White to move. Checkmate in 1 move!',
-    fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w',
-    mateIn: 1,
-  },
-  {
-    title: 'The Snowed-In King',
-    text: 'White to move. Checkmate in 1! (The king is boxed in by his own pieces...)',
-    fen: '6rk/6pp/8/6N1/8/8/8/1K6 w',
-    mateIn: 1,
-  },
-  {
-    title: 'The Reindeer Ladder',
-    text: 'White to move. Checkmate in 2 moves! Your rooks work as a team.',
-    fen: '4k3/8/R7/1R6/8/8/8/6K1 w',
-    mateIn: 2,
-  },
-];
+// ── The game ────────────────────────────────────────────────────────────────
+// Middle of a game: Beck (White) is way ahead. Queen, 2 rooks, bishop and knight
+// against the Snow King's rook and knight, and Black's king is stuck in the middle.
+export const GAME_START = '1n2k2r/ppp3pp/8/8/2B1P3/2N5/PPP2PPP/R2Q1RK1 w - - 0 1';
+
+/**
+ * The Snow King's move. Deliberately weak: about half the time he plays a
+ * "sensible" move (grab free material, step out of danger, give check),
+ * otherwise a random legal one. `sharpness` 0..1 lowers as Beck has trouble.
+ */
+export function snowKingMove(board, ep, sharpness = 0.5) {
+  const moves = legalMoves(board, 'b', ep);
+  if (!moves.length) return null;
+  if (Math.random() > sharpness) return moves[Math.floor(Math.random() * moves.length)];
+  let best = null,
+    bestScore = -Infinity;
+  for (const m of moves) {
+    const after = makeMove(board, m);
+    const cap = captured(board, m);
+    let score = cap ? VALUE[cap.toUpperCase()] : 0;
+    const mover = VALUE[board[m.from].toUpperCase()];
+    if (attacked(after, m.to, 'w') && !attacked(after, m.to, 'b')) score -= mover;
+    if (inCheck(after, 'w')) score += 0.5;
+    score += Math.random() * 0.8;
+    if (score > bestScore) {
+      bestScore = score;
+      best = m;
+    }
+  }
+  return best;
+}
+
+/** A good move for White (used by the Hint button). Two-ply material search. */
+export function hintMove(board, ep) {
+  const mates = mateIn1(board, 'w', ep);
+  if (mates.length) return mates[0];
+  let best = null,
+    bestScore = -Infinity;
+  for (const m of legalMoves(board, 'w', ep)) {
+    const after = makeMove(board, m);
+    const nep = epAfter(m);
+    const replies = legalMoves(after, 'b', nep);
+    let score;
+    if (!replies.length) score = inCheck(after, 'b') ? 1000 : -1000; // never suggest stalemate
+    else {
+      score = Infinity;
+      for (const r of replies) {
+        const a2 = makeMove(after, r);
+        const s = material(a2, 'w') - material(a2, 'b');
+        if (s < score) score = s;
+      }
+      if (inCheck(after, 'b')) score += 0.3; // nudge toward attacking the king
+      // squeeze the black king: fewer king moves is better
+      score -= replies.filter((r) => after[r.from] === 'k').length * 0.05;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = m;
+    }
+  }
+  return best;
+}

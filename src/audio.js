@@ -3,7 +3,8 @@ let ctx = null;
 let master = null;
 let musicGain = null;
 let sfxGain = null;
-let muted = localStorage.getItem('npm-muted') === '1';
+let musicOff = localStorage.getItem('npm-music-off') === '1';
+const MUSIC_VOL = 0.16;
 let musicTimer = null;
 
 function ensure() {
@@ -12,10 +13,10 @@ function ensure() {
   if (!AC) return null;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.8;
+  master.gain.value = 0.8;
   master.connect(ctx.destination);
   musicGain = ctx.createGain();
-  musicGain.gain.value = 0.16;
+  musicGain.gain.value = musicOff ? 0 : MUSIC_VOL;
   musicGain.connect(master);
   sfxGain = ctx.createGain();
   sfxGain.gain.value = 0.7;
@@ -28,15 +29,16 @@ export function unlockAudio() {
   if (c && c.state === 'suspended') c.resume();
 }
 
-export function isMuted() {
-  return muted;
+export function isMusicOff() {
+  return musicOff;
 }
 
-export function toggleMute() {
-  muted = !muted;
-  localStorage.setItem('npm-muted', muted ? '1' : '0');
-  if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.05);
-  return muted;
+/** Turns ONLY the background music on/off. Sound effects always play. */
+export function toggleMusic() {
+  musicOff = !musicOff;
+  localStorage.setItem('npm-music-off', musicOff ? '1' : '0');
+  if (musicGain) musicGain.gain.setTargetAtTime(musicOff ? 0 : MUSIC_VOL, ctx.currentTime, 0.05);
+  return musicOff;
 }
 
 function tone(freq, start, dur, { type = 'sine', vol = 0.3, dest = sfxGain, attack = 0.005, slideTo } = {}) {

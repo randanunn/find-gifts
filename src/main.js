@@ -6,7 +6,7 @@ import { World, cellCenter } from './world/scene.js';
 import { Player } from './world/player.js';
 import { Minimap } from './ui/minimap.js';
 import { openPanel, closePanel, panelOpen, toast, shake, confetti, $, h } from './ui/ui.js';
-import { sfx, unlockAudio, startMusic, toggleMute, isMuted } from './audio.js';
+import { sfx, unlockAudio, startMusic, toggleMusic, isMusicOff } from './audio.js';
 import { emo } from './emoji.js';
 import { ANSWERS, STAR_KEYS, normalize, kidName } from './puzzles.js';
 import { currentStage, objective, hintStatus, revealHint, applyStage, hintsVisible, markHintsVisible } from './progress.js';
@@ -51,7 +51,7 @@ function boot() {
       <button data-act="journal" title="Journal (J)">${emo('scroll')}<span>Journal</span></button>
       <button data-act="hint" title="Hints" class="hidden">${emo('bulb')}<span>Hint</span></button>
       <button data-act="help" title="Help (H)">${emo('map')}<span>Controls</span></button>
-      <button data-act="mute" title="Sound (M)">${emo(isMuted() ? 'mute' : 'speaker')}<span>Sound</span></button>
+      <button data-act="music" title="Music on/off (M)" class="${isMusicOff() ? 'off' : ''}">${emo('notes')}<span>Music</span></button>
     </div>
     <div class="touchpad hidden">
       <button data-t="up">▲</button><button data-t="left">◀</button><button data-t="right">▶</button><button data-t="down">▼</button>
@@ -64,7 +64,7 @@ function boot() {
     const b = e.target.closest('button');
     if (!b) return;
     sfx.click();
-    ({ journal: showJournal, hint: showHintsForStage, help: showHelp, mute: doMute })[b.dataset.act]();
+    ({ journal: showJournal, hint: showHintsForStage, help: showHelp, music: doMusic })[b.dataset.act]();
   });
 
   // The Hint button only shows when the kids seem stuck, or when a grown-up
@@ -118,9 +118,10 @@ function boot() {
     hHold = null;
   });
 
-  function doMute() {
-    const m = toggleMute();
-    hud.querySelector('[data-act=mute]').innerHTML = `${emo(m ? 'mute' : 'speaker')}<span>Sound</span>`;
+  function doMusic() {
+    const off = toggleMusic();
+    hud.querySelector('[data-act=music]').classList.toggle('off', off);
+    toast(`${emo('notes')} Music ${off ? 'off' : 'on'}`, 1500);
   }
 
   function updateHud() {
@@ -238,7 +239,7 @@ function boot() {
       e.preventDefault();
       interact();
     } else if (k === 'j' && !panelOpen()) showJournal();
-    else if (k === 'm') doMute();
+    else if (k === 'm') doMusic();
   });
 
   // ── Elf ──────────────────────────────────────────────────────────────────
@@ -543,7 +544,7 @@ function boot() {
         <tr><td><kbd>Space</kbd> / <kbd>Enter</kbd></td><td>Talk, unlock, play</td></tr>
         <tr><td><kbd>J</kbd></td><td>Journal (all your clues)</td></tr>
         <tr><td><kbd>H</kbd></td><td>This help screen</td></tr>
-        <tr><td><kbd>M</kbd></td><td>Sound on/off</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Music on/off</td></tr>
         <tr><td>Click &amp; drag</td><td>Look around</td></tr>
       </table>
       <p>The <b>map</b> (top right) fills in as you explore. <span class="legend y"></span> challenge &nbsp; <span class="legend r"></span> locked gate &nbsp; <span class="legend g"></span> done &nbsp; <span class="legend p"></span> ornament</p>
