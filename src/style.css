@@ -375,7 +375,6 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .lk-mark.top { margin-bottom: 4px; } .lk-mark.bottom { margin-top: 4px; }
 .jumble { display: flex; flex-direction: column; gap: 16px; margin: 20px 0; }
 .jw { display: flex; align-items: center; gap: 16px; }
-.jw-emo img { width: 52px; height: 52px; }
 .jw-scr { width: 2.3in; text-align: left; font: 800 26px ui-monospace, 'Courier New', monospace; letter-spacing: 3px; color: var(--green); }
 .jw-boxes { display: flex; gap: 4px; }
 .jb { width: 34px; height: 40px; border: 2px solid #39465f; border-radius: 4px; }

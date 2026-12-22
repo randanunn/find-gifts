@@ -30,12 +30,12 @@ export const TREE_MATH = {
 
 // Gate 3: Elf Word Jumble, in a shoe. Circled letters spell SLEIGH.
 export const JUMBLE = [
-  { scrambled: 'WOSNKALEF', answer: 'SNOWFLAKE', circle: 0, emoji: 'snowflake' },
-  { scrambled: 'TOLEMSIET', answer: 'MISTLETOE', circle: 4, emoji: 'sparkles' },
-  { scrambled: 'RIDENEER', answer: 'REINDEER', circle: 1, emoji: 'deer' },
-  { scrambled: 'BEARINGDREG', answer: 'GINGERBREAD', circle: 1, emoji: 'cookie' },
-  { scrambled: 'GKOTCSIN', answer: 'STOCKING', circle: 7, emoji: 'socks' },
-  { scrambled: 'YEMNICH', answer: 'CHIMNEY', circle: 1, emoji: 'santa' },
+  { scrambled: 'WOSNKALEF', answer: 'SNOWFLAKE', circle: 0 },
+  { scrambled: 'GHITLS', answer: 'LIGHTS', circle: 0 },
+  { scrambled: 'RIDENEER', answer: 'REINDEER', circle: 1 },
+  { scrambled: 'BEARINGDREG', answer: 'GINGERBREAD', circle: 1 },
+  { scrambled: 'GKOTCSIN', answer: 'STOCKING', circle: 7 },
+  { scrambled: 'YEMNICH', answer: 'CHIMNEY', circle: 1 },
 ];
 
 // Frozen Lake: 9 columns × 13 rows. Row 0 is the FAR (north) side.

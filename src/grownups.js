@@ -90,6 +90,7 @@ function guide() {
         <li><b>Master code:</b> <code>${CONFIG.masterCode}</code> opens any gate. In mini-games, click <i>Grown-up skip</i> and type it.</li>
         <li>The Elf Workshop and Snow Soccer get <b>easier automatically</b> each time they lose.</li>
         <li>Progress saves automatically in this browser. Refreshing or closing is fine.</li>
+        <li>Word jumble answers: ${JUMBLE.map((j) => j.answer).join(', ')} (circled letters spell <b>${ANSWERS.g3}</b>).</li>
         <li>Chess: just pressing <b>Hint</b> every move wins in about 10 moves. If he stalemates the Snow King, <b>Take back</b> fixes it.</li>
       </ul>
     </section>
@@ -220,7 +221,6 @@ function lakeCard() {
 function jumbleCard() {
   const rows = JUMBLE.map(
     (j) => `<div class="jw">
-      <div class="jw-emo">${emo(j.emoji)}</div>
       <div class="jw-scr">${j.scrambled}</div>
       <div class="jw-boxes">${[...j.answer].map((_, i) => `<span class="jb ${i === j.circle ? 'circ' : ''}"></span>`).join('')}</div>
     </div>`

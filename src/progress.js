@@ -60,7 +60,7 @@ export const HINTS = {
   ],
   g3: [
     ...C.shoe.hints,
-    'Unscramble each Christmas word (the pictures help!) and write it in the boxes.',
+    'Unscramble each Christmas word and write it in the boxes. Start with the short ones!',
     'Read the letters in the CIRCLED boxes from top to bottom.',
     'Santa rides in it! It has 6 letters.',
   ],
