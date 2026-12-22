@@ -138,6 +138,55 @@ export const STAGE_SPOTS = {
   done: { x: 9, y: 5, yaw: Math.PI / 2 },
 };
 
+// Grown-up "jump to" list. `stage` sets progress (everything before it done);
+// `at` is a grid spot, or { station } to stand right in front of a challenge.
+const W_ = -Math.PI / 2; // facing east
+export const WAYPOINTS = [
+  { id: 'start', label: 'Start: courtyard (talk to Jingle)', stage: 'elf', at: { x: 5, y: 32, yaw: 0 } },
+  { id: 'g1', label: 'In front of Gate 1', stage: 'g1', at: { x: 9, y: 29, yaw: W_ } },
+  { id: 'inside-g1', label: 'Inside Gate 1 (Maze A)', stage: 'paint', at: { x: 11, y: 29, yaw: W_ } },
+  { id: 'paint', label: `${kidName('coco')}'s Art Studio (paint-by-number)`, stage: 'paint', at: { station: 'paint' } },
+  { id: 'g2', label: 'In front of Gate 2', stage: 'g2', at: { x: 27, y: 23, yaw: W_ } },
+  { id: 'inside-g2', label: 'Inside Gate 2 (Maze B)', stage: 'soccer', at: { x: 29, y: 23, yaw: W_ } },
+  { id: 'soccer', label: `${kidName('prescott')}'s Snow Soccer`, stage: 'soccer', at: { station: 'soccer' } },
+  { id: 'lake', label: 'Frozen Lake shore', stage: 'lake', at: { x: 41, y: 20, yaw: 0 } },
+  { id: 'after-lake', label: 'After the Frozen Lake (Chess Lodge room)', stage: 'chess', at: { x: 38, y: 5, yaw: 0 } },
+  { id: 'chess', label: `${kidName('beck')}'s Chess Lodge`, stage: 'chess', at: { station: 'chess' } },
+  { id: 'g3', label: 'In front of Gate 3', stage: 'g3', at: { x: 37, y: 3, yaw: Math.PI / 2 } },
+  { id: 'inside-g3', label: 'Inside Gate 3 (Maze C)', stage: 'workshop', at: { x: 35, y: 3, yaw: Math.PI / 2 } },
+  { id: 'workshop', label: `${kidName('gwen')}'s Elf Workshop`, stage: 'workshop', at: { station: 'workshop' } },
+  { id: 'vault', label: 'In front of the Vault', stage: 'vault', at: { x: 11, y: 5, yaw: Math.PI / 2 } },
+  { id: 'present', label: 'Inside the Vault (open the Great Gift)', stage: 'present', at: { x: 6, y: 5, yaw: Math.PI / 2 } },
+  { id: 'done', label: 'After the finale (secret passage open)', stage: 'done', at: { x: 5, y: 8, yaw: Math.PI } },
+];
+
+/** Grid spot for a waypoint. Challenges: the open cell the prop faces, looking at it. */
+export function waypointSpot(map, wp) {
+  if (!wp.at.station) return wp.at;
+  const st = map.stations.find((s) => s.id === wp.at.station);
+  // same neighbor order the 3D prop uses to pick which way it faces
+  for (const [dx, dy] of [
+    [0, 1],
+    [1, 0],
+    [0, -1],
+    [-1, 0],
+  ]) {
+    const x = st.x + dx,
+      y = st.y + dy;
+    if (map.get(x, y) !== 0 && !map.blocked.has(`${x},${y}`)) {
+      return { x, y, yaw: Math.atan2(dx, dy) }; // face back toward the station
+    }
+  }
+  return { x: st.x, y: st.y + 1, yaw: 0 };
+}
+
+export function applyWaypoint(s, map, id) {
+  const wp = WAYPOINTS.find((w) => w.id === id);
+  applyStage(s, wp.stage);
+  s.player = { ...waypointSpot(map, wp), grid: true };
+  return s;
+}
+
 export function applyStage(s, stage) {
   const i = STAGE_ORDER.indexOf(stage);
   const reached = (st) => STAGE_ORDER.indexOf(st) < i;

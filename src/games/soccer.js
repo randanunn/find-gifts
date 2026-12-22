@@ -148,7 +148,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       if (keeper.x > GOAL.r - 50) keeper.dir = -1;
       if (keeper.x < GOAL.l + 50) keeper.dir = 1;
     }
-    if (phase === 'aim') aim = Math.sin(t * 2.1) * 0.62;
+    if (phase === 'aim') aim = Math.sin(t * 3.4) * 0.62; // sweep speed (faster = harder to time)
     if (phase === 'power') power = (1 - Math.cos(t * 2.6)) / 2;
     if (phase === 'flying') {
       const f = flight;
@@ -280,12 +280,6 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       g.strokeStyle = '#fff';
       g.lineWidth = 2;
       g.strokeRect(x, y, 34, h);
-      // "too hard" line
-      g.strokeStyle = '#e0283c';
-      g.beginPath();
-      g.moveTo(x - 6, y + h - 0.857 * h);
-      g.lineTo(x + 40, y + h - 0.857 * h);
-      g.stroke();
       g.fillStyle = '#334';
       g.font = 'bold 14px system-ui';
       g.fillText('POWER', x - 8, y + h + 20);

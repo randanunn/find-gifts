@@ -3,7 +3,8 @@
 import { CONFIG } from './config.js';
 import { emo } from './emoji.js';
 import { ALPHABET, FRIDGE_MESSAGE, TREE_MATH, JUMBLE, LAKE, MIRROR_MESSAGE, ANSWERS, STAR_KEYS, kidName } from './puzzles.js';
-import { STAGE_ORDER, applyStage } from './progress.js';
+import { WAYPOINTS, applyWaypoint } from './progress.js';
+import { buildMap } from './world/map.js';
 import { state, replaceState, resetState } from './state.js';
 
 const C = CONFIG.clues;
@@ -26,8 +27,8 @@ export function renderGrownups() {
     }
   };
   root.querySelector('.jump').onclick = () => {
-    const st = root.querySelector('.jump-stage').value;
-    replaceState(applyStage({ ...state }, st));
+    const id = root.querySelector('.jump-stage').value;
+    replaceState(applyWaypoint({ ...state }, buildMap(), id));
     window.open(location.pathname, '_blank'); // game in a new tab; this guide stays open
   };
   root.querySelector('.play').onclick = () => (location.href = location.pathname);
@@ -98,11 +99,11 @@ function guide() {
     <section>
       <h2>Testing tools</h2>
       <div class="row">
-        <select class="jump-stage">${STAGE_ORDER.map((s) => `<option value="${s}">${s}</option>`).join('')}</select>
-        <button class="btn small jump">Jump to this stage (opens a new tab)</button>
+        <select class="jump-stage">${WAYPOINTS.map((w, i) => `<option value="${w.id}">${i + 1}. ${w.label}</option>`).join('')}</select>
+        <button class="btn small jump">Jump here (opens a new tab)</button>
         <button class="btn small ghost reset">Erase saved progress</button>
       </div>
-      <p class="muted">Jumping skips everything before that stage. <b>Erase progress before the kids play!</b></p>
+      <p class="muted">Jumping marks everything before that point as done. <b>Erase progress before the kids play!</b></p>
     </section>
 
     <section><h2>Card previews</h2><p class="muted">These are the pages that print.</p></section>
