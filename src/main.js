@@ -164,7 +164,24 @@ function boot() {
   for (const [id, open] of Object.entries(state.gates)) if (open) world.openGate(id, true);
   for (const [id, done] of Object.entries(state.games)) if (done) markStationDone(id);
   for (const id of state.ornaments) world.collectOrnament(id);
-  if (state.finishedAt) world.vault.lid.visible = false;
+  if (state.finishedAt) {
+    world.vault.lid.visible = false;
+    map.openPassage();
+    world.openPassage(true);
+  }
+
+  function revealPassage() {
+    if (world.passageOpening > 0) return;
+    map.openPassage();
+    world.openPassage();
+    sfx.door();
+    toast(`${emo('sparkles')} A <b>secret passage</b> opened in the Vault, back to the courtyard!`, 6000);
+    addJournal(
+      'passage',
+      'The Secret Passage',
+      '<p>When the Great Gift opened, a hedge in the Vault sank into the snow. It\'s a shortcut straight back to the courtyard where you started. Keep exploring and find all the ornaments!</p>'
+    );
+  }
 
   function placeFromState() {
     const p = state.player;
@@ -633,7 +650,7 @@ function boot() {
           </div>
           <p class="center"><button class="btn big ok">Keep exploring</button></p>
         </div>`,
-        { cls: 'finale-panel' }
+        { cls: 'finale-panel', onClose: revealPassage }
       );
       body.querySelector('.ok').onclick = closePanel;
       updateHud();

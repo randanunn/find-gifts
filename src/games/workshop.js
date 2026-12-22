@@ -38,7 +38,7 @@ function mountOnce(root, { onWin, kidName, onFail }, fails, retry) {
       <h2>${emo('gift')} ${kidName}'s Elf Workshop</h2>
       <p>The silly elves are making a MESS, and Baby Twinkle the reindeer needs babysitting!
       <b>Drag</b> each mess onto the right bin, and when Twinkle asks for something, click the matching button fast.
-      Make it to the end of the timer to win! ${ease ? `<i>(Easier mode: try ${fails + 1})</i>` : ''}</p>
+      Make it to the end of the timer to win!</p>
       <button class="btn big ws-start">Start!</button>
     </div>
     <div class="ws">
@@ -290,7 +290,7 @@ function mountOnce(root, { onWin, kidName, onFail }, fails, retry) {
       setTimeout(() => alive && onWin(), 1800);
     } else {
       onFail?.();
-      over.innerHTML = `<h2>${why}</h2><p>Don't worry! Each try gets a little easier.</p><button class="btn big ws-retry">Try again</button>`;
+      over.innerHTML = `<h2>${why}</h2><p>So close! Twinkle believes in you. Give it another go!</p><button class="btn big ws-retry">Try again</button>`;
       over.querySelector('.ws-retry').onclick = () => {
         destroy();
         retry(fails + 1);

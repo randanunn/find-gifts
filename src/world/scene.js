@@ -118,10 +118,14 @@ export class World {
   buildWalls() {
     const { W, H, get } = this.map;
     const walls = [];
-    const isOpen = (x, y) => get(x, y) !== T.WALL;
+    // The secret passage counts as "open" so the hedges lining it get built,
+    // but its own blocks live in a separate mesh that can sink away later.
+    const passageSet = new Set(this.map.passage.map((p) => `${p.x},${p.y}`));
+    const isPassage = (x, y) => passageSet.has(`${x},${y}`);
+    const isOpen = (x, y) => get(x, y) !== T.WALL || isPassage(x, y);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
-        if (get(x, y) !== T.WALL) continue;
+        if (get(x, y) !== T.WALL || isPassage(x, y)) continue;
         let near = false;
         for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (isOpen(x + dx, y + dy)) near = true;
         if (near) walls.push([x, y]);
@@ -146,6 +150,21 @@ export class World {
       cap.setMatrixAt(i, m);
     });
     this.scene.add(mesh, cap);
+
+    const pass = this.map.passage;
+    const pMesh = new THREE.InstancedMesh(box, hedge, pass.length);
+    const pCap = new THREE.InstancedMesh(cap.geometry, cap.material, pass.length);
+    pass.forEach((p, i) => {
+      const c = cellCenter(p.x, p.y);
+      m.makeTranslation(c.x, WALL_H / 2, c.z);
+      pMesh.setMatrixAt(i, m);
+      m.makeTranslation(c.x, WALL_H + 0.1, c.z);
+      pCap.setMatrixAt(i, m);
+    });
+    this.passageGroup = new THREE.Group();
+    this.passageGroup.add(pMesh, pCap);
+    this.passageOpening = 0;
+    this.scene.add(this.passageGroup);
 
     // String lights along every wall face that touches a corridor.
     const bulbs = [];
@@ -620,6 +639,17 @@ export class World {
     this.scene.add(label);
   }
 
+  openPassage(instant = false) {
+    if (this.passageOpening > 0) return;
+    this.passageOpening = instant ? 1 : 0.0001;
+    if (instant) this.passageGroup.visible = false;
+    const p = this.map.passage[0];
+    const c = cellCenter(p.x, p.y - 1);
+    const sign = makeLabel(['SECRET PASSAGE', 'back to the start!'], { emoji: 'sparkles', bg: 'rgba(20,90,45,0.95)' });
+    sign.position.set(c.x, 2.5, c.z + 0.6);
+    this.scene.add(sign);
+  }
+
   openPresent() {
     this.vault.opening = 0.0001;
   }
@@ -740,6 +770,13 @@ export class World {
       if (!g.visible) continue;
       g.rotation.y = t * 1.6;
       g.position.y = 1.2 + Math.sin(t * 2 + g.position.x) * 0.15;
+    }
+
+    if (this.passageOpening > 0 && this.passageOpening < 1) {
+      this.passageOpening = Math.min(1, this.passageOpening + dt / 2.5);
+      const e = 1 - Math.pow(1 - this.passageOpening, 3);
+      this.passageGroup.position.y = -e * (WALL_H + 0.4);
+      if (this.passageOpening >= 1) this.passageGroup.visible = false;
     }
 
     if (this.vault.opening > 0 && this.vault.opening < 1) {

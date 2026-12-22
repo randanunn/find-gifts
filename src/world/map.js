@@ -212,9 +212,22 @@ export function buildMap(seed = 1225) {
   // Cells you can't walk through (station props, decorations).
   const blocked = new Set([...stations.map((s) => `${s.x},${s.y}`), '5,28', '5,5']);
 
+  // Secret passage from the Vault straight back to the courtyard. It's solid
+  // hedge until the Great Gift is opened, then it sinks into the ground.
+  const passage = [];
+  for (let y = VAULT.y1 + 1; y < COURT.y0; y++) passage.push({ x: 5, y });
+  const openPassage = () => {
+    for (const p of passage) {
+      set(p.x, p.y, T.FLOOR);
+      zone[idx(p.x, p.y)] = 7;
+    }
+  };
+
   return {
     grid,
     zone,
+    passage,
+    openPassage,
     W,
     H,
     get,
