@@ -123,6 +123,7 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     keeper.catching = outcome === 'saved' || outcome === 'super';
     if (outcome === 'soft') keeper.to = tx; // walks over, ball rolls into him
     else if (keeper.catching) keeper.to = keeper.x + d * Math.max(0, Math.abs(dx) - 30);
+    else if (outcome === 'goal') keeper.to = keeper.x + d * Math.max(0, Math.min(Math.abs(dx) - 60, reach(p))); // clearly short
     else keeper.to = keeper.x + d * Math.min(Math.abs(dx), reach(p)); // falls short
     keeper.to = Math.max(GOAL.l + 25, Math.min(GOAL.r - 25, keeper.to)); // never leaves the goal mouth
     keeper.diveDir = outcome === 'soft' ? 0 : d;
@@ -286,6 +287,11 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
       g.stroke();
     }
     // keeper (behind the posts visually)
+    // On a goal, once the ball is near the goal it passes BEHIND Frosty into the
+    // net (so it never looks like it bounced off him and still counted).
+    const ballBehind =
+      flight && flight.outcome === 'goal' && (phase === 'result' || flight.t / flight.dur > 0.55);
+    if (ballBehind) drawBall(ball.x, ball.y, 16 * ball.s);
     drawKeeper();
     // posts
     g.strokeStyle = '#fff';
@@ -352,9 +358,11 @@ export function mount(root, { onWin, kidName, fails = 0 }) {
     }
     // ball
     drawCatch('arm');
-    g.globalAlpha = ball.a ?? 1;
-    drawBall(ball.x, ball.y, 16 * ball.s);
-    g.globalAlpha = 1;
+    if (!ballBehind) {
+      g.globalAlpha = ball.a ?? 1;
+      drawBall(ball.x, ball.y, 16 * ball.s);
+      g.globalAlpha = 1;
+    }
     drawCatch('mitten');
 
     // prompt / result
