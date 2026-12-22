@@ -77,11 +77,34 @@ export function hintDelay(i) {
   return d[d.length - 1] + (i - d.length + 1) * 120;
 }
 
+/** Do the kids seem stuck on this stage? */
+export function isStuck(stage = currentStage()) {
+  const s = CONFIG.stuckAfter;
+  const start = state.stageStart[stage];
+  if (start && Date.now() - start > s.minutes * 60000) return true;
+  if ((state.wrongTries[stage] || 0) >= s.wrongAnswers) return true;
+  if (stage === 'lake' && state.falls >= s.lakeFalls) return true;
+  return false;
+}
+
+/** Should the Hint button / hint section show for this stage? */
+export function hintsVisible(stage = currentStage()) {
+  return state.hintsForced || isStuck(stage);
+}
+
+/** Record when hints first became visible (hint timers count from here). */
+export function markHintsVisible(stage) {
+  if (state.hintsVisibleAt[stage]) return false;
+  state.hintsVisibleAt[stage] = Date.now();
+  save();
+  return true;
+}
+
 /** Hints already unlocked for a stage, and seconds until the next one. */
 export function hintStatus(stage) {
-  startStage(stage);
   const list = HINTS[stage] || [];
-  const elapsed = (Date.now() - state.stageStart[stage]) / 1000;
+  const since = state.hintsVisibleAt[stage] || Date.now();
+  const elapsed = (Date.now() - since) / 1000;
   const shown = state.hintsShown[stage] || 0;
   let available = 0;
   while (available < list.length && hintDelay(available) <= elapsed) available++;
@@ -128,5 +151,7 @@ export function applyStage(s, stage) {
   s.player = { ...STAGE_SPOTS[stage], grid: true };
   s.stageStart = {};
   s.hintsShown = {};
+  s.hintsVisibleAt = {};
+  s.wrongTries = {};
   return s;
 }

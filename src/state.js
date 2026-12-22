@@ -19,6 +19,9 @@ export function freshState() {
     explored: null, // base64 bitmap
     player: null, // {x, z, yaw}
     gameFails: {}, // minigame -> losses (makes them easier)
+    wrongTries: {}, // gate -> wrong codes typed
+    hintsVisibleAt: {}, // stage -> when the Hint button first appeared
+    hintsForced: false, // grown-up turned hints on (hold H for 5s)
   };
 }
 

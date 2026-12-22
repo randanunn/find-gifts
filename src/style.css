@@ -96,6 +96,8 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 }
 .hud-btns button img.emo { width: 26px; height: 26px; }
 .hud-btns button:hover { background: rgba(40,60,120,0.9); }
+.hud-btns button.glow { animation: hint-glow 1s ease-in-out infinite; border-color: var(--gold); }
+@keyframes hint-glow { 50% { box-shadow: 0 0 0 6px rgba(255,210,60,0.55); transform: translateY(-3px); } }
 .touchpad { position: absolute; right: 20px; bottom: 20px; display: grid; grid-template: 'a up b' 'left act right' 'c down d'; gap: 6px; }
 .touchpad button { width: 64px; height: 64px; font-size: 26px; border-radius: 14px; border: 2px solid #fff; background: rgba(10,20,50,0.6); color: #fff; touch-action: none; }
 .touchpad [data-t=up] { grid-area: up; } .touchpad [data-t=down] { grid-area: down; }

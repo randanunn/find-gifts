@@ -89,6 +89,16 @@ export const CONFIG = {
     },
   },
 
-  // Seconds after a stage starts before hint #1, #2, #3 unlock.
+  // The Hint button stays HIDDEN until the kids seem stuck on the current step,
+  // meaning ANY of these happen:
+  stuckAfter: {
+    minutes: 6, // this long on the same step
+    wrongAnswers: 3, // this many wrong codes typed at the current gate
+    lakeFalls: 4, // this many splashes on the Frozen Lake
+  },
+  // Grown-up override: press and HOLD the H key for 5 seconds to turn the Hint
+  // button on (or back off) whenever you like.
+
+  // Once the Hint button appears, seconds before hint #1, #2, #3 unlock.
   hintDelaysSec: [0, 90, 240],
 };

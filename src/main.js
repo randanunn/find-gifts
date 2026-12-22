@@ -9,7 +9,7 @@ import { openPanel, closePanel, panelOpen, toast, shake, confetti, $, h } from '
 import { sfx, unlockAudio, startMusic, toggleMute, isMuted } from './audio.js';
 import { emo } from './emoji.js';
 import { ANSWERS, STAR_KEYS, normalize, kidName } from './puzzles.js';
-import { currentStage, objective, hintStatus, revealHint, applyStage } from './progress.js';
+import { currentStage, objective, hintStatus, revealHint, applyStage, hintsVisible, markHintsVisible } from './progress.js';
 import * as paintGame from './games/paint.js';
 import * as soccerGame from './games/soccer.js';
 import * as chessGame from './games/chess.js';
@@ -49,7 +49,7 @@ function boot() {
     <div class="hud-prompt hidden"></div>
     <div class="hud-btns">
       <button data-act="journal" title="Journal (J)">${emo('scroll')}<span>Journal</span></button>
-      <button data-act="hint" title="Hints">${emo('bulb')}<span>Hint</span></button>
+      <button data-act="hint" title="Hints" class="hidden">${emo('bulb')}<span>Hint</span></button>
       <button data-act="help" title="Help (H)">${emo('map')}<span>Controls</span></button>
       <button data-act="mute" title="Sound (M)">${emo(isMuted() ? 'mute' : 'speaker')}<span>Sound</span></button>
     </div>
@@ -65,6 +65,57 @@ function boot() {
     if (!b) return;
     sfx.click();
     ({ journal: showJournal, hint: showHintsForStage, help: showHelp, mute: doMute })[b.dataset.act]();
+  });
+
+  // The Hint button only shows when the kids seem stuck, or when a grown-up
+  // holds H for 5 seconds.
+  const hintBtn = hud.querySelector('[data-act=hint]');
+  function updateHintButton() {
+    const stage = currentStage();
+    const show = hintsVisible(stage) && stage !== 'done';
+    if (show && markHintsVisible(stage) && !state.hintsForced && mode === 'play') {
+      toast(`${emo('bulb')} Need a little help? A <b>Hint</b> button just appeared!`, 5000);
+      sfx.pop();
+    }
+    if (show && hintBtn.classList.contains('hidden')) {
+      hintBtn.classList.remove('hidden');
+      hintBtn.classList.add('glow');
+      setTimeout(() => hintBtn.classList.remove('glow'), 6000);
+    }
+    if (!show) hintBtn.classList.add('hidden');
+  }
+
+  function toggleForcedHints() {
+    state.hintsForced = !state.hintsForced;
+    save();
+    updateHintButton();
+    sfx.click();
+    toast(state.hintsForced ? `${emo('bulb')} Grown-up mode: Hint button <b>ON</b>` : `${emo('bulb')} Grown-up mode: Hint button <b>OFF</b>`, 3000);
+  }
+
+  // Tap H = controls screen. Hold H for 5 seconds = toggle the Hint button.
+  const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  let hHold = null;
+  let hFired = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'h' || e.repeat || typing(e)) return;
+    hFired = false;
+    clearTimeout(hHold);
+    hHold = setTimeout(() => {
+      hFired = true;
+      toggleForcedHints();
+    }, 5000);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key.toLowerCase() !== 'h') return;
+    const wasHolding = hHold !== null;
+    clearTimeout(hHold);
+    hHold = null;
+    if (wasHolding && !hFired && mode === 'play' && !panelOpen() && !typing(e)) showHelp();
+  });
+  window.addEventListener('blur', () => {
+    clearTimeout(hHold);
+    hHold = null;
   });
 
   function doMute() {
@@ -85,6 +136,7 @@ function boot() {
         .join('') +
       `<div class="hk-orn">${emo('sparkles')} Ornaments: ${state.ornaments.length}/${map.ornaments.length}</div>`;
     hud.querySelector('.hud-obj').innerHTML = `${emo('scroll')} <b>Goal:</b> ${objective()}`;
+    updateHintButton();
   }
 
   // Touch controls for tablets
@@ -186,7 +238,6 @@ function boot() {
       e.preventDefault();
       interact();
     } else if (k === 'j' && !panelOpen()) showJournal();
-    else if (k === 'h' && !panelOpen()) showHelp();
     else if (k === 'm') doMute();
   });
 
@@ -201,7 +252,7 @@ function boot() {
         <li>${emo('lock')} Some gates need secret codes that are hidden in your <b>REAL house</b>. Read the gate's riddle, then go hunting!</li>
         <li>${emo('key')} Each of you has a special challenge: <b>${kidName('coco')}'s Art Studio</b>, <b>${kidName('prescott')}'s Snow Soccer</b>, <b>${kidName('beck')}'s Chess Lodge</b> and <b>${kidName('gwen')}'s Elf Workshop</b>. Win one to earn a <b>Star Key</b>.</li>
         <li>${emo('envelope')} Keep your <b>Elf Alphabet</b> paper safe. You'll need it to read secret elf messages!</li>
-        <li>${emo('scroll')} Everything you learn goes in your <b>Journal</b> (press <kbd>J</kbd>). Stuck? Press <b>Hint</b>.</li>
+        <li>${emo('scroll')} Everything you learn goes in your <b>Journal</b> (press <kbd>J</kbd>). If you get really stuck, a <b>Hint</b> button will appear.</li>
         <li>${emo('sparkles')} Grab any glowing <b>ornaments</b> you find. Can you find them all?</li>
       </ul>
       <p><b>Take turns driving!</b> Swap who's on the keyboard at every gate.</p>
@@ -283,6 +334,11 @@ function boot() {
       } else {
         const msgs = ['Not quite! The elves giggle.', 'Nope! Try again.', 'Hmm, that\'s not it. Double-check your clue!', 'So close... or maybe not! Try again.'];
         body.querySelector('.gate-msg').textContent = msgs[Math.floor(Math.random() * msgs.length)];
+        if (stage === currentStage()) {
+          state.wrongTries[stage] = (state.wrongTries[stage] || 0) + 1;
+          save();
+          updateHintButton();
+        }
         shake(input);
         input.select();
       }
@@ -308,6 +364,12 @@ function boot() {
   function renderHints(el, stage) {
     const draw = () => {
       if (!el.isConnected) return clearInterval(timer);
+      // Only show hints for the step they're actually on, and only once they seem stuck.
+      if (stage !== currentStage() || !hintsVisible(stage)) {
+        el.innerHTML = '';
+        return;
+      }
+      markHintsVisible(stage);
       const st = hintStatus(stage);
       const shown = st.list.slice(0, st.shown);
       el.innerHTML =
@@ -480,6 +542,7 @@ function boot() {
         <tr><td><kbd>Shift</kbd></td><td>Run</td></tr>
         <tr><td><kbd>Space</kbd> / <kbd>Enter</kbd></td><td>Talk, unlock, play</td></tr>
         <tr><td><kbd>J</kbd></td><td>Journal (all your clues)</td></tr>
+        <tr><td><kbd>H</kbd></td><td>This help screen</td></tr>
         <tr><td><kbd>M</kbd></td><td>Sound on/off</td></tr>
         <tr><td>Click &amp; drag</td><td>Look around</td></tr>
       </table>
@@ -590,6 +653,7 @@ function boot() {
     mode = 'play';
     player.enabled = true;
     updateHud();
+    startStage('elf');
     if (!state.talkedToElf) toast(`${emo('elf')} Walk up to <b>Jingle the Elf</b> and press <kbd>Space</kbd>`, 6000);
   }
   title.querySelector('.go-continue')?.addEventListener('click', () => begin(false));
@@ -603,7 +667,8 @@ function boot() {
   // ── Main loop ────────────────────────────────────────────────────────────
   let last = performance.now();
   let saveT = 0,
-    revealT = 0;
+    revealT = 0,
+    hintT = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -652,6 +717,11 @@ function boot() {
       revealT = 0.15;
       minimap.reveal(player.gx, player.gy, 2);
       minimap.draw(player, state);
+    }
+    hintT -= dt;
+    if (hintT <= 0 && mode === 'play') {
+      hintT = 1;
+      updateHintButton();
     }
     saveT -= dt;
     if (saveT <= 0 && mode === 'play') {

@@ -85,7 +85,8 @@ function guide() {
     <section>
       <h2>If they get stuck</h2>
       <ul>
-        <li>Every gate has <b>timed hints</b> (the first is available right away, more unlock after ${CONFIG.hintDelaysSec.slice(1).map((s) => Math.round(s / 60 * 10) / 10 + ' min').join(' and ')}).</li>
+        <li>The <b>Hint button is hidden</b> until the kids seem stuck: ${CONFIG.stuckAfter.minutes}+ minutes on one step, ${CONFIG.stuckAfter.wrongAnswers} wrong codes at a gate, or ${CONFIG.stuckAfter.lakeFalls} splashes on the Frozen Lake. Once it appears, more hints unlock after ${CONFIG.hintDelaysSec.slice(1).map((s) => Math.round((s / 60) * 10) / 10 + ' min').join(' and ')}.</li>
+        <li><b>Secret hotkey:</b> press and <b>hold H for 5 seconds</b> to turn the Hint button on (hold again to turn it off). A quick tap of H just opens the controls screen.</li>
         <li><b>Master code:</b> <code>${CONFIG.masterCode}</code> opens any gate. In mini-games, click <i>Grown-up skip</i> and type it.</li>
         <li>The Elf Workshop and Snow Soccer get <b>easier automatically</b> each time they lose.</li>
         <li>Progress saves automatically in this browser. Refreshing or closing is fine.</li>
