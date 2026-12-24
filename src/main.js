@@ -541,6 +541,7 @@ function boot() {
     const close = () => {
       destroyGame?.();
       destroyGame = null;
+      stopFit();
       wrap.remove();
       mode = 'play';
       player.enabled = true;
@@ -563,6 +564,7 @@ function boot() {
         save();
       },
     });
+    const stopFit = fitToScreen(wrap.querySelector('.mg-card'));
     wrap.querySelector('.mg-close').onclick = close;
     wrap.querySelector('.mg-skip').onclick = () => {
       const v = prompt('Grown-ups: type the master code to skip this challenge');
@@ -1000,6 +1002,33 @@ function boot() {
 
   // Expose a tiny debug hook for grown-ups / testing.
   window.__npm = { state, map, play: (id) => startMinigame(id), applyStage: (s) => (replaceState(applyStage({ ...state }, s)), location.reload()) };
+}
+
+// ── Fit mini-games on short screens (TVs with display scaling, laptops) ────
+// Shrinks the whole mini-game card with CSS zoom so it fits without
+// scrolling. Zoom (unlike transform) also keeps click/drag positions correct.
+function fitToScreen(card) {
+  const fit = () => {
+    card.style.zoom = 1;
+    card.style.maxHeight = 'none';
+    const availH = window.innerHeight - 20;
+    const availW = window.innerWidth - 20;
+    const z = Math.max(0.5, Math.min(1, availH / card.scrollHeight, availW / card.scrollWidth));
+    card.style.zoom = z;
+    // if even half size doesn't fit, fall back to scrolling
+    card.style.maxHeight = `${availH / z}px`;
+  };
+  fit();
+  const t1 = setTimeout(fit, 150); // after emoji images / fonts settle
+  const t2 = setTimeout(fit, 600);
+  window.addEventListener('resize', fit);
+  document.addEventListener('fullscreenchange', fit);
+  return () => {
+    clearTimeout(t1);
+    clearTimeout(t2);
+    window.removeEventListener('resize', fit);
+    document.removeEventListener('fullscreenchange', fit);
+  };
 }
 
 // ── Full screen ─────────────────────────────────────────────────────────────

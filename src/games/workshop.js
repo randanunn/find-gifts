@@ -169,9 +169,11 @@ function mountOnce(root, { onWin, kidName, onFail }, fails, retry) {
         sy = e.clientY;
       el.classList.add('drag');
       const fr = floor.getBoundingClientRect();
+      // the mini-game window may be zoomed to fit the screen: convert screen px → layout px
+      const z = fr.width / floor.offsetWidth || 1;
       const move = (ev) => {
-        el.style.left = `${ev.clientX - fr.left - offX}px`;
-        el.style.top = `${ev.clientY - fr.top - offY}px`;
+        el.style.left = `${(ev.clientX - fr.left - offX) / z}px`;
+        el.style.top = `${(ev.clientY - fr.top - offY) / z}px`;
         highlightBin(ev.clientX, ev.clientY);
       };
       const up = (ev) => {
