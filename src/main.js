@@ -320,8 +320,7 @@ function boot() {
   function gateBody(g) {
     if (g.id === 'g1')
       return `<p>The password for Gate 1 is hidden in your <b>REAL house</b>! Solve this riddle to find it:</p>
-        ${riddleHTML(C.fridge.riddle)}
-        <p>The message is written in <b>Elf Alphabet</b> pictures. Use your Elf Alphabet paper to decode it!</p>`;
+        ${riddleHTML(C.fridge.riddle)}`;
     if (g.id === 'g2')
       return state.games.paint
         ? `<p>Gate 2 needs a <b>4-number code</b>.</p>
@@ -350,7 +349,7 @@ function boot() {
 
   function openGate(g) {
     const stage = g.id;
-    if (g.id === 'g1') addJournal('g1', 'Gate 1 Riddle', riddleHTML(C.fridge.riddle) + '<p>Decode the message with the Elf Alphabet.</p>');
+    if (g.id === 'g1') addJournal('g1', 'Gate 1 Riddle', riddleHTML(C.fridge.riddle));
     if (g.id === 'vault') return openVault(g);
     const body = openPanel(
       `<h2>${emo(g.id === 'vault' ? 'key' : 'lock')} ${g.label}</h2>
