@@ -44,16 +44,16 @@ export const CONFIG = {
   //   IS the clue (it paints a Christmas tree with presents under it).
   clues: {
     fridge: {
-      hideAt: 'Taped inside the fridge door (or on the milk jug)',
+      hideAt: 'In a fridge drawer',
       riddle:
         'I hum all day and I keep things cold.\n' +
         'Milk, juice, and leftovers are what I hold.\n' +
-        'Open my door, but be quick about that.\n' +
+        'Open my drawer, but be quick about that.\n' +
         'Your secret message is waiting, so grab it and scat!',
       hints: [
         'This place is in the kitchen.',
         'Where does your family keep the milk?',
-        'Look inside the FRIDGE! Check the door shelves.',
+        'Look inside the FRIDGE! Check the drawers.',
       ],
     },
     tree: {
