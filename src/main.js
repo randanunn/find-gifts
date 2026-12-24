@@ -72,6 +72,7 @@ function boot() {
       <button data-act="hint" title="Hints" class="hidden">${emo('bulb')}<span>Hint</span></button>
       <button data-act="help" title="Help (H)">${emo('map')}<span>Controls</span></button>
       <button data-act="music" title="Music on/off (M)" class="${isMusicOff() ? 'off' : ''}">${emo('notes')}<span>Music</span></button>
+      <button data-act="fullscreen" title="Full screen (F)">${fsIcon()}<span>Full screen</span></button>
     </div>
     <div class="touchpad hidden">
       <button data-t="up">▲</button><button data-t="left">◀</button><button data-t="right">▶</button><button data-t="down">▼</button>
@@ -84,7 +85,7 @@ function boot() {
     const b = e.target.closest('button');
     if (!b) return;
     sfx.click();
-    ({ journal: showJournal, hint: showHintsForStage, help: showHelp, music: doMusic })[b.dataset.act]();
+    ({ journal: showJournal, hint: showHintsForStage, help: showHelp, music: doMusic, fullscreen: toggleFullscreen })[b.dataset.act]();
   });
 
   // The Hint button only shows when the kids seem stuck, or when a grown-up
@@ -277,6 +278,7 @@ function boot() {
       interact();
     } else if (k === 'j' && !panelOpen()) showJournal();
     else if (k === 'm') doMusic();
+    else if (k === 'f' && !panelOpen()) toggleFullscreen();
   });
 
   // ── Elf ──────────────────────────────────────────────────────────────────
@@ -672,6 +674,7 @@ function boot() {
         <tr><td><kbd>J</kbd></td><td>Journal (all your clues)</td></tr>
         <tr><td><kbd>H</kbd></td><td>This help screen</td></tr>
         <tr><td><kbd>M</kbd></td><td>Music on/off</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Full screen on/off</td></tr>
         <tr><td>Click &amp; drag</td><td>Look around</td></tr>
       </table>
       <p>The <b>map</b> (top right) fills in as you explore. <span class="legend y"></span> challenge &nbsp; <span class="legend r"></span> locked gate &nbsp; <span class="legend g"></span> done &nbsp; <span class="legend p"></span> ornament</p>
@@ -878,6 +881,7 @@ function boot() {
       <div class="title-btns">
         ${state.started ? '<button class="btn big go-continue">Continue the Adventure</button><button class="btn small ghost go-new">Start over from the beginning</button>' : '<button class="btn big go-new">Start the Adventure!</button>'}
       </div>
+      ${fsSupported() ? `<p><button class="btn small ghost go-fs">${fsIcon()} Play in full screen</button></p>` : ''}
       <p class="title-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk &nbsp;·&nbsp; <kbd>Space</kbd> to interact</p>
       <p class="title-tip">${emo('envelope')} Make sure you have your <b>Elf Alphabet</b> paper from a grown-up!</p>
     </div>`;
@@ -903,6 +907,11 @@ function boot() {
     if (!state.talkedToElf) toast(`${emo('elf')} Walk up to <b>Jingle the Elf</b> and press <kbd>Space</kbd>`, 6000);
   }
   title.querySelector('.go-continue')?.addEventListener('click', () => begin(false));
+  title.querySelector('.go-fs')?.addEventListener('click', () => {
+    toggleFullscreen();
+    (title.querySelector('.go-continue') || title.querySelector('.go-new'))?.click();
+  });
+  syncFullscreenButton();
   title.querySelector('.go-new')?.addEventListener('click', () => {
     if (state.started && !confirm('Start over? All progress will be erased.')) return;
     begin(true);
@@ -993,6 +1002,32 @@ function boot() {
   // Expose a tiny debug hook for grown-ups / testing.
   window.__npm = { state, map, play: (id) => startMinigame(id), applyStage: (s) => (replaceState(applyStage({ ...state }, s)), location.reload()) };
 }
+
+// ── Full screen ─────────────────────────────────────────────────────────────
+// (a function, not a const: boot() runs before this line is reached)
+function fsIcon() {
+  return '<svg class="fs-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+}
+function fsElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement;
+}
+function fsSupported() {
+  const el = document.documentElement;
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen) && document.fullscreenEnabled !== false;
+}
+function toggleFullscreen() {
+  const el = document.documentElement;
+  if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (el.requestFullscreen || el.webkitRequestFullscreen).call(el)?.catch?.(() => {});
+}
+function syncFullscreenButton() {
+  const b = document.querySelector('[data-act=fullscreen]');
+  if (!b) return;
+  b.classList.toggle('hidden', !fsSupported());
+  b.querySelector('span').textContent = fsElement() ? 'Exit full' : 'Full screen';
+}
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
 
 function fmt(s) {
   const m = Math.floor(s / 60);
